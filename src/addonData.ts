@@ -5,6 +5,7 @@ export {
   drawSwordSpriteOnCanvas,
   type SwordSpriteSpec,
 } from './swordSprites';
+export { LUFFY_TEXTURE_PATH, drawLuffySkinOnCanvas } from './luffySkin';
 
 export interface AddonTextFile {
   path: string;
@@ -427,6 +428,71 @@ export const TEXT_FILES: AddonTextFile[] = [
 `,
   },
   {
+    path: 'BP/entities/luffy.json',
+    content: `{
+  "format_version": "1.21.0",
+  "minecraft:entity": {
+    "description": {
+      "identifier": "kiem:luffy",
+      "is_spawnable": true,
+      "is_summonable": true,
+      "is_experimental": false
+    },
+    "components": {
+      "minecraft:type_family": {
+        "family": ["luffy", "mob"]
+      },
+      "minecraft:collision_box": {
+        "width": 0.6,
+        "height": 1.8
+      },
+      "minecraft:health": {
+        "value": 300,
+        "max": 300
+      },
+      "minecraft:movement": {
+        "value": 0.45
+      },
+      "minecraft:movement.basic": {},
+      "minecraft:jump.static": {},
+      "minecraft:can_climb": {},
+      "minecraft:navigation.walk": {
+        "avoid_water": true,
+        "can_open_doors": true,
+        "can_pass_doors": true,
+        "can_path_over_water": true
+      },
+      "minecraft:physics": {},
+      "minecraft:pushable": {
+        "is_pushable": true,
+        "is_pushable_by_piston": true
+      },
+      "minecraft:persistent": {},
+      "minecraft:nameable": {},
+      "minecraft:loot": {
+        "table": "loot_tables/empty.json"
+      },
+      "minecraft:conditional_bandwidth_optimization": {},
+      "minecraft:behavior.float": {
+        "priority": 0
+      },
+      "minecraft:behavior.random_stroll": {
+        "priority": 6,
+        "speed_multiplier": 0.6
+      },
+      "minecraft:behavior.look_at_player": {
+        "priority": 7,
+        "look_distance": 8.0
+      },
+      "minecraft:behavior.random_look_around": {
+        "priority": 8
+      }
+    }
+  }
+}
+`,
+  },
+  {
     path: 'BP/scripts/main.js',
     content: `import {
   EntityComponentTypes,
@@ -436,12 +502,14 @@ export const TEXT_FILES: AddonTextFile[] = [
   system,
   world,
 } from "@minecraft/server";
+import "./luffy.js";
 
 // Định danh 4 thanh kiếm
 const FIRE_SWORD_ID = "kiem:kiem_lua";
 const ICE_SWORD_ID = "kiem:kiem_bang";
 const KATANA_ID = "kiem:katana";
 const YORU_ID = "kiem:yoru";
+const FLORENTINO_ID = "kiem:florentino";
 
 // Thông số Kiếm Lửa (giữ nguyên)
 const RING_RADIUS = 4;
@@ -468,11 +536,18 @@ const YORU_RANGE = 8;
 const YORU_DAMAGE = 16;
 const YORU_COOLDOWN_TICKS = 20 * 20;
 
+// Thông số Thanh Kiếm Florentino
+const FLORENTINO_RANGE = 4;
+const FLORENTINO_DAMAGE = 5;
+const FLORENTINO_MISS_COOLDOWN_TICKS = 10 * 20;
+const FLORENTINO_ONE_HIT_COOLDOWN_TICKS = 3 * 20;
+
 // Hồi chiêu riêng cho từng kỹ năng theo player.id
 const fireCooldownUntilTick = new Map();
 const iceCooldownUntilTick = new Map();
 const katanaCooldownUntilTick = new Map();
 const yoruCooldownUntilTick = new Map();
+const florentinoCooldownUntilTick = new Map();
 
 // Trạng thái kỹ năng đang hoạt động
 const activeRings = new Map();
@@ -773,6 +848,125 @@ function castYoruSlash(player) {
   });
 }
 
+// Kỹ năng Lướt (Thanh Kiếm Florentino)
+function castFlorentinoDash(player) {
+  // Bước 1: Kiểm tra hồi chiêu riêng (chưa đặt hồi chiêu)
+  const now = system.currentTick;
+  const untilTick = florentinoCooldownUntilTick.get(player.id) ?? 0;
+  if (now < untilTick) {
+    const remainingSeconds = Math.ceil((untilTick - now) / 20);
+    player.onScreenDisplay.setActionBar(
+      \`Hồi chiêu Lướt: \${remainingSeconds} giây\`
+    );
+    return;
+  }
+
+  const dim = player.dimension;
+  const startFeet = player.location;
+  const dir = player.getViewDirection();
+  const horizLen = Math.hypot(dir.x, dir.z);
+  if (horizLen <= 0.001) {
+    player.onScreenDisplay.setActionBar("Bị vật cản");
+    return;
+  }
+
+  // Lướt theo mặt phẳng ngang XZ
+  const hDir = { x: dir.x / horizLen, y: 0, z: dir.z / horizLen };
+  const ankleOrigin = { x: startFeet.x, y: startFeet.y + 0.45, z: startFeet.z };
+  const waistOrigin = { x: startFeet.x, y: startFeet.y + 0.9, z: startFeet.z };
+  const headOrigin = { x: startFeet.x, y: startFeet.y + 1.6, z: startFeet.z };
+
+  const safeHorizMax = Math.min(
+    getMaxUnobstructedDistance(dim, ankleOrigin, hDir, FLORENTINO_RANGE),
+    getMaxUnobstructedDistance(dim, waistOrigin, hDir, FLORENTINO_RANGE),
+    getMaxUnobstructedDistance(dim, headOrigin, hDir, FLORENTINO_RANGE)
+  );
+
+  let dashedDist = 0;
+  for (let d = Math.floor(safeHorizMax * 2) / 2; d >= 1; d -= 0.5) {
+    const dest = {
+      x: startFeet.x + hDir.x * d,
+      y: startFeet.y,
+      z: startFeet.z + hDir.z * d,
+    };
+    try {
+      if (player.tryTeleport(dest, { checkForBlocks: true })) {
+        dashedDist = d;
+        break;
+      }
+    } catch {
+      // Thử khoảng cách ngắn hơn nếu bị vướng
+    }
+  }
+
+  // Bị chắn ngay, không lướt được -> không làm gì và không tính hồi chiêu
+  if (dashedDist <= 0) {
+    player.onScreenDisplay.setActionBar("Bị vật cản");
+    return;
+  }
+
+  // Gây 5 sát thương cho tất cả sinh vật sống trên đường lướt (mỗi mục tiêu 1 lần)
+  const hitIds = new Set();
+  let hitCount = 0;
+  const stepSize = 0.5;
+
+  for (let d = stepSize; d <= dashedDist + 0.001; d += stepSize) {
+    const dist = Math.min(d, dashedDist);
+    const point = {
+      x: waistOrigin.x + hDir.x * dist,
+      y: waistOrigin.y,
+      z: waistOrigin.z + hDir.z * dist,
+    };
+
+    const nearby = dim.getEntities({
+      location: point,
+      maxDistance: 1.4,
+      excludeTypes: ["minecraft:item", "minecraft:xp_orb", "minecraft:armor_stand"],
+    });
+
+    for (const target of nearby) {
+      if (target.id === player.id || hitIds.has(target.id)) continue;
+      if (!isLivingEntity(target)) continue;
+
+      const forwardProj =
+        (target.location.x - startFeet.x) * hDir.x +
+        (target.location.z - startFeet.z) * hDir.z;
+      if (forwardProj < -0.2 || forwardProj > dashedDist + 0.8) continue;
+
+      const targetCenter = {
+        x: target.location.x,
+        y: target.location.y + 0.5,
+        z: target.location.z,
+      };
+      if (hasWallBetween(dim, point, targetCenter)) continue;
+
+      hitIds.add(target.id);
+      try {
+        const applied = target.applyDamage(FLORENTINO_DAMAGE, {
+          cause: EntityDamageCause.entityAttack,
+          damagingEntity: player,
+        });
+        if (applied !== false) {
+          hitCount += 1;
+        }
+      } catch {
+        // Bỏ qua nếu không thể gây sát thương
+      }
+    }
+
+    if (dist >= dashedDist) break;
+  }
+
+  // Bước 2: Đặt hồi chiêu SAU khi biết kết quả lướt
+  if (hitCount === 0) {
+    florentinoCooldownUntilTick.set(player.id, now + FLORENTINO_MISS_COOLDOWN_TICKS);
+  } else if (hitCount === 1) {
+    florentinoCooldownUntilTick.set(player.id, now + FLORENTINO_ONE_HIT_COOLDOWN_TICKS);
+  } else {
+    florentinoCooldownUntilTick.delete(player.id);
+  }
+}
+
 // Kích hoạt kỹ năng khi chạm dùng kiếm
 world.afterEvents.itemUse.subscribe((event) => {
   const { source, itemStack } = event;
@@ -795,6 +989,8 @@ world.afterEvents.itemUse.subscribe((event) => {
     castKatanaDash(source);
   } else if (id === YORU_ID) {
     castYoruSlash(source);
+  } else if (id === FLORENTINO_ID) {
+    castFlorentinoDash(source);
   }
 });
 
@@ -998,6 +1194,241 @@ system.runInterval(() => {
 }, 1);
 `,
   },
+  {
+    path: 'BP/scripts/luffy.js',
+    content: `import { system, world } from "@minecraft/server";
+
+const LUFFY_TYPE_ID = "kiem:luffy";
+const LUFFY_ID_PROP = "kiem:luffy_id";
+const LUFFY_DIM_PROP = "kiem:luffy_dim";
+const LUFFY_POS_PROP = "kiem:luffy_pos";
+const DIMENSIONS = ["minecraft:overworld", "minecraft:nether", "minecraft:the_end"];
+
+// Lưu vị trí ngay trước khi thực thể bị gỡ để phân biệt chunk unload và bị xóa thật
+const pendingRemovalInfo = new Map();
+
+function saveLuffyState(entity) {
+  world.setDynamicProperty(LUFFY_ID_PROP, entity.id);
+  world.setDynamicProperty(LUFFY_DIM_PROP, entity.dimension.id);
+  world.setDynamicProperty(LUFFY_POS_PROP, entity.location);
+}
+
+function clearLuffyState() {
+  world.setDynamicProperty(LUFFY_ID_PROP, undefined);
+  world.setDynamicProperty(LUFFY_DIM_PROP, undefined);
+  world.setDynamicProperty(LUFFY_POS_PROP, undefined);
+}
+
+function findLoadedLuffies() {
+  const list = [];
+  for (const dimId of DIMENSIONS) {
+    try {
+      const dim = world.getDimension(dimId);
+      const found = dim.getEntities({ type: LUFFY_TYPE_ID });
+      for (const e of found) {
+        if (e.isValid) list.push(e);
+      }
+    } catch {
+      // Bỏ qua nếu dimension chưa sẵn sàng
+    }
+  }
+  return list;
+}
+
+function isSavedChunkLoaded() {
+  const dimId = world.getDynamicProperty(LUFFY_DIM_PROP);
+  const pos = world.getDynamicProperty(LUFFY_POS_PROP);
+  if (typeof dimId !== "string" || !pos || typeof pos !== "object") {
+    return false;
+  }
+  try {
+    const dim = world.getDimension(dimId);
+    if (typeof dim.isChunkLoaded === "function") {
+      return dim.isChunkLoaded(pos);
+    }
+    return Boolean(dim.getBlock(pos));
+  } catch {
+    return false;
+  }
+}
+
+function getSafeEntity(id) {
+  if (typeof id !== "string" || id.length === 0) return undefined;
+  try {
+    const ent = world.getEntity(id);
+    if (ent && ent.isValid && ent.typeId === LUFFY_TYPE_ID) {
+      return ent;
+    }
+  } catch {
+    // Bỏ qua nếu ID không hợp lệ
+  }
+  return undefined;
+}
+
+// Đồng bộ trạng thái khi vào thế giới để tránh nhân bản hoặc kẹt trạng thái
+function reconcileLuffyOnReady() {
+  const loadedLuffies = findLoadedLuffies();
+  const savedId = world.getDynamicProperty(LUFFY_ID_PROP);
+
+  if (loadedLuffies.length > 0) {
+    const keeper = loadedLuffies.find((e) => e.id === savedId) ?? loadedLuffies[0];
+    saveLuffyState(keeper);
+
+    for (const e of loadedLuffies) {
+      if (e.id !== keeper.id) {
+        try {
+          e.remove();
+        } catch {
+          // Bỏ qua nếu không thể xóa
+        }
+      }
+    }
+    return;
+  }
+
+  if (typeof savedId === "string" && isSavedChunkLoaded()) {
+    clearLuffyState();
+  }
+}
+
+world.afterEvents.worldLoad.subscribe(() => {
+  reconcileLuffyOnReady();
+});
+
+world.afterEvents.playerSpawn.subscribe((event) => {
+  if (event.initialSpawn) {
+    reconcileLuffyOnReady();
+  }
+});
+
+// Kiểm tra ngay khi sinh ra một Luffy mới
+world.afterEvents.entitySpawn.subscribe((event) => {
+  const { entity } = event;
+  if (!entity || !entity.isValid || entity.typeId !== LUFFY_TYPE_ID) return;
+
+  const loadedOthers = findLoadedLuffies().filter((e) => e.id !== entity.id);
+  const savedId = world.getDynamicProperty(LUFFY_ID_PROP);
+
+  let alreadyExists = loadedOthers.length > 0;
+
+  if (!alreadyExists && typeof savedId === "string" && savedId !== entity.id) {
+    const savedEntity = getSafeEntity(savedId);
+    if (savedEntity) {
+      alreadyExists = true;
+    } else if (!isSavedChunkLoaded()) {
+      alreadyExists = true;
+    } else {
+      clearLuffyState();
+    }
+  }
+
+  if (alreadyExists) {
+    try {
+      entity.remove();
+    } catch {
+      // Bỏ qua nếu thực thể đã bị xóa
+    }
+    world.sendMessage("Luffy đã tồn tại trong thế giới");
+    return;
+  }
+
+  saveLuffyState(entity);
+});
+
+// Đồng bộ khi chunk chứa Luffy được tải lại
+world.afterEvents.entityLoad.subscribe((event) => {
+  const { entity } = event;
+  if (!entity || !entity.isValid || entity.typeId !== LUFFY_TYPE_ID) return;
+
+  const savedId = world.getDynamicProperty(LUFFY_ID_PROP);
+
+  if (typeof savedId !== "string" || savedId === entity.id) {
+    saveLuffyState(entity);
+    return;
+  }
+
+  const savedEntity = getSafeEntity(savedId);
+  if (savedEntity) {
+    try {
+      entity.remove();
+    } catch {
+      // Bỏ qua
+    }
+    return;
+  }
+
+  if (isSavedChunkLoaded()) {
+    saveLuffyState(entity);
+  } else {
+    try {
+      entity.remove();
+    } catch {
+      // Bỏ qua
+    }
+  }
+});
+
+// Tự xóa trạng thái khi Luffy chết
+world.afterEvents.entityDie.subscribe((event) => {
+  const { deadEntity } = event;
+  if (!deadEntity || deadEntity.typeId !== LUFFY_TYPE_ID) return;
+
+  const savedId = world.getDynamicProperty(LUFFY_ID_PROP);
+  if (savedId === deadEntity.id || typeof savedId !== "string") {
+    const remaining = findLoadedLuffies().filter((e) => e.id !== deadEntity.id);
+    if (remaining.length > 0) {
+      saveLuffyState(remaining[0]);
+    } else {
+      clearLuffyState();
+    }
+  }
+});
+
+// Phân biệt chunk unload / thoát thế giới với việc thực thể biến mất thật sự
+world.beforeEvents.entityRemove.subscribe((event) => {
+  const { removedEntity } = event;
+  if (!removedEntity || removedEntity.typeId !== LUFFY_TYPE_ID) return;
+  pendingRemovalInfo.set(removedEntity.id, {
+    dimId: removedEntity.dimension.id,
+    pos: {
+      x: removedEntity.location.x,
+      y: removedEntity.location.y,
+      z: removedEntity.location.z,
+    },
+  });
+});
+
+world.afterEvents.entityRemove.subscribe((event) => {
+  const removedId = event.removedEntityId;
+  const info = pendingRemovalInfo.get(removedId);
+  pendingRemovalInfo.delete(removedId);
+
+  if (!info && event.typeId !== LUFFY_TYPE_ID) return;
+
+  system.run(() => {
+    if (world.getAllPlayers().length === 0) return;
+
+    const savedId = world.getDynamicProperty(LUFFY_ID_PROP);
+    if (savedId !== removedId) return;
+    if (getSafeEntity(removedId)) return;
+
+    if (info) {
+      world.setDynamicProperty(LUFFY_DIM_PROP, info.dimId);
+      world.setDynamicProperty(LUFFY_POS_PROP, info.pos);
+    }
+
+    if (isSavedChunkLoaded()) {
+      const remaining = findLoadedLuffies();
+      if (remaining.length > 0) {
+        saveLuffyState(remaining[0]);
+      } else {
+        clearLuffyState();
+      }
+    }
+  });
+});
+`,
+  },
   ...LOOT_TABLE_FILES,
   {
     path: 'RP/manifest.json',
@@ -1043,6 +1474,70 @@ system.runInterval(() => {
     }
   }
 }
+`,
+  },
+  {
+    path: 'RP/entity/luffy.entity.json',
+    content: `{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "kiem:luffy",
+      "materials": {
+        "default": "entity_alphatest"
+      },
+      "textures": {
+        "default": "textures/entity/luffy"
+      },
+      "geometry": {
+        "default": "geometry.humanoid.custom"
+      },
+      "spawn_egg": {
+        "base_color": "#D92B2B",
+        "overlay_color": "#F5C443"
+      },
+      "scripts": {
+        "scale": "0.9375",
+        "initialize": [
+          "variable.gliding_speed_value = 1.0;"
+        ],
+        "pre_animation": [
+          "variable.tcos0 = (math.cos(query.modified_distance_moved * 38.17) * query.modified_move_speed / (variable.gliding_speed_value ?? 1.0)) * 57.3;"
+        ],
+        "animate": [
+          "look_at_target_controller",
+          "move_controller",
+          "bob_controller"
+        ]
+      },
+      "animations": {
+        "look_at_target_default": "animation.humanoid.look_at_target.default",
+        "look_at_target_gliding": "animation.humanoid.look_at_target.gliding",
+        "look_at_target_swimming": "animation.humanoid.look_at_target.swimming",
+        "move": "animation.humanoid.move",
+        "bob": "animation.humanoid.bob",
+        "look_at_target_controller": "controller.animation.humanoid.look_at_target",
+        "move_controller": "controller.animation.humanoid.move",
+        "bob_controller": "controller.animation.humanoid.bob"
+      },
+      "render_controllers": [
+        "controller.render.default"
+      ]
+    }
+  }
+}
+`,
+  },
+  {
+    path: 'RP/texts/en_US.lang',
+    content: `entity.kiem:luffy.name=Luffy
+item.spawn_egg.entity.kiem:luffy.name=Luffy Spawn Egg
+`,
+  },
+  {
+    path: 'RP/texts/vi_VN.lang',
+    content: `entity.kiem:luffy.name=Luffy
+item.spawn_egg.entity.kiem:luffy.name=Trứng gọi Luffy
 `,
   },
 ];

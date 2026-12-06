@@ -7,10 +7,12 @@ import JSZip from 'jszip';
 import { CheckCircle2, Download, AlertTriangle, Upload } from 'lucide-react';
 import { ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  LUFFY_TEXTURE_PATH,
   SWORD_SPRITES,
   SwordSpriteSpec,
   TEXT_FILES,
   canvasToPngBytes,
+  drawLuffySkinOnCanvas,
   drawSwordSpriteOnCanvas,
 } from './addonData';
 
@@ -24,6 +26,8 @@ type TextureMap = Record<SwordSpriteSpec['id'], Uint8Array | null>;
 export default function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const luffyCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const luffyFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [selectedId, setSelectedId] = useState<SwordSpriteSpec['id']>('kiem_lua');
   const [textures, setTextures] = useState<TextureMap>({
@@ -33,6 +37,7 @@ export default function App() {
     yoru: null,
     florentino: null,
   });
+  const [luffyTexture, setLuffyTexture] = useState<Uint8Array | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadDone, setDownloadDone] = useState(false);
 
@@ -56,6 +61,15 @@ export default function App() {
           next[sprite.id] = new Uint8Array(0);
         }
       }
+      const luffyCanvas = document.createElement('canvas');
+      drawLuffySkinOnCanvas(luffyCanvas);
+      let luffyBytes: Uint8Array;
+      try {
+        luffyBytes = await canvasToPngBytes(luffyCanvas);
+      } catch {
+        luffyBytes = new Uint8Array(0);
+      }
+
       if (!cancelled) {
         setTextures((prev) => ({
           kiem_lua: prev.kiem_lua ?? next.kiem_lua ?? new Uint8Array(0),
@@ -64,6 +78,7 @@ export default function App() {
           yoru: prev.yoru ?? next.yoru ?? new Uint8Array(0),
           florentino: prev.florentino ?? next.florentino ?? new Uint8Array(0),
         }));
+        setLuffyTexture((prev) => prev ?? luffyBytes);
       }
     }
 
@@ -111,6 +126,43 @@ export default function App() {
     img.src = url;
   }, [selectedSprite, textures]);
 
+  // Vẽ lại canvas xem trước ảnh da Luffy 64x64
+  useEffect(() => {
+    const canvas = luffyCanvasRef.current;
+    if (!canvas) return;
+
+    if (!luffyTexture) {
+      drawLuffySkinOnCanvas(canvas);
+      return;
+    }
+
+    if (luffyTexture.byteLength === 0) {
+      canvas.width = 64;
+      canvas.height = 64;
+      canvas.getContext('2d')?.clearRect(0, 0, 64, 64);
+      return;
+    }
+
+    const blob = new Blob([luffyTexture.buffer as ArrayBuffer], { type: 'image/png' });
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      canvas.width = 64;
+      canvas.height = 64;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.clearRect(0, 0, 64, 64);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(img, 0, 0, 64, 64);
+      }
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+    };
+    img.src = url;
+  }, [luffyTexture]);
+
   const checkedFiles: CheckedFile[] = useMemo(() => {
     const encoder = new TextEncoder();
     const textEntries = TEXT_FILES.map((file) => ({
@@ -123,14 +175,22 @@ export default function App() {
       bytes: textures[sprite.id]?.byteLength ?? 0,
     }));
 
-    return [...textEntries, ...textureEntries];
-  }, [textures]);
+    return [
+      ...textEntries,
+      ...textureEntries,
+      {
+        path: LUFFY_TEXTURE_PATH,
+        bytes: luffyTexture?.byteLength ?? 0,
+      },
+    ];
+  }, [textures, luffyTexture]);
 
   const hasEmptyFile = useMemo(
     () =>
       SWORD_SPRITES.some((s) => textures[s.id] === null) ||
+      luffyTexture === null ||
       checkedFiles.some((file) => file.bytes === 0),
-    [checkedFiles, textures]
+    [checkedFiles, textures, luffyTexture]
   );
 
   const handleSelectImageClick = () => {
@@ -193,6 +253,60 @@ export default function App() {
     }
   };
 
+  const handleSelectLuffyImageClick = () => {
+    luffyFileInputRef.current?.click();
+  };
+
+  const handleLuffyFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    setDownloadDone(false);
+
+    if (file.size === 0) {
+      setLuffyTexture(new Uint8Array(0));
+      return;
+    }
+
+    const objectUrl = URL.createObjectURL(file);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = () => reject(new Error('Không đọc được ảnh PNG.'));
+        image.src = objectUrl;
+      });
+
+      const canvas = document.createElement('canvas');
+      canvas.width = 64;
+      canvas.height = 64;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      ctx.clearRect(0, 0, 64, 64);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(img, 0, 0, 64, 64);
+
+      let nextBytes: Uint8Array;
+      if (
+        img.width === 64 &&
+        img.height === 64 &&
+        (file.type === 'image/png' || file.name.toLowerCase().endsWith('.png'))
+      ) {
+        nextBytes = new Uint8Array(await file.arrayBuffer());
+      } else {
+        nextBytes = await canvasToPngBytes(canvas);
+      }
+
+      setLuffyTexture(nextBytes);
+    } catch {
+      // Giữ nguyên ảnh hiện tại nếu file chọn không hợp lệ
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  };
+
   const handleDownloadAddon = async () => {
     if (isDownloading || hasEmptyFile) return;
 
@@ -208,6 +322,9 @@ export default function App() {
         if (bytes) {
           zip.file(sprite.texturePath, bytes);
         }
+      }
+      if (luffyTexture) {
+        zip.file(LUFFY_TEXTURE_PATH, luffyTexture);
       }
 
       const blob = await zip.generateAsync({
@@ -242,67 +359,105 @@ export default function App() {
             Tạo Add-on KiemDauTien.mcaddon
           </h1>
           <p className="mt-1.5 text-sm text-[#94A3B8]">
-            Minecraft Bedrock · Kiếm Lửa, Kiếm Băng, Katana, Hắc Kiếm Yoru & Thanh Kiếm Florentino (BP + RP)
+            Minecraft Bedrock · 5 Thanh Kiếm & NPC Luffy (BP + RP)
           </p>
         </header>
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
-          {/* Cột trái: Ảnh 5 thanh kiếm 16x16 */}
-          <section className="rounded-2xl border border-[#232834] bg-[#161922] p-5 sm:p-6 lg:col-span-5">
-            <h2 className="text-lg font-semibold text-white">Ảnh kiếm</h2>
-            <p className="mt-1 font-mono text-xs text-[#94A3B8] break-all">
-              {selectedSprite.texturePath} · 16×16 px
-            </p>
+          {/* Cột trái: Ảnh 5 thanh kiếm 16x16 & Ảnh da Luffy 64x64 */}
+          <div className="flex flex-col gap-6 lg:col-span-5">
+            <section className="rounded-2xl border border-[#232834] bg-[#161922] p-5 sm:p-6">
+              <h2 className="text-lg font-semibold text-white">Ảnh kiếm</h2>
+              <p className="mt-1 font-mono text-xs text-[#94A3B8] break-all">
+                {selectedSprite.texturePath} · 16×16 px
+              </p>
 
-            <div className="mt-4 grid grid-cols-2 gap-2">
-              {SWORD_SPRITES.map((sprite) => {
-                const isSelected = sprite.id === selectedSprite.id;
-                return (
-                  <button
-                    key={sprite.id}
-                    type="button"
-                    onClick={() => setSelectedId(sprite.id)}
-                    className={`min-h-[44px] rounded-xl border px-3 py-2 text-sm font-semibold transition-colors whitespace-nowrap truncate ${
-                      isSelected
-                        ? 'border-orange-500/70 bg-[#252B3B] text-white'
-                        : 'border-[#262C3A] bg-[#11141B] text-[#94A3B8] hover:text-white'
-                    }`}
-                  >
-                    {sprite.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="mt-5 flex justify-center">
-              <div className="alpha-checkerboard flex h-40 w-40 items-center justify-center rounded-2xl border border-[#2C3344] p-3">
-                <canvas
-                  ref={canvasRef}
-                  width={16}
-                  height={16}
-                  aria-label={`Ảnh ${selectedSprite.label} 16x16 pixel`}
-                  className="pixelated h-32 w-32"
-                />
+              <div className="mt-4 grid grid-cols-2 gap-2">
+                {SWORD_SPRITES.map((sprite) => {
+                  const isSelected = sprite.id === selectedSprite.id;
+                  return (
+                    <button
+                      key={sprite.id}
+                      type="button"
+                      onClick={() => setSelectedId(sprite.id)}
+                      className={`min-h-[44px] rounded-xl border px-3 py-2 text-sm font-semibold transition-colors whitespace-nowrap truncate ${
+                        isSelected
+                          ? 'border-orange-500/70 bg-[#252B3B] text-white'
+                          : 'border-[#262C3A] bg-[#11141B] text-[#94A3B8] hover:text-white'
+                      }`}
+                    >
+                      {sprite.label}
+                    </button>
+                  );
+                })}
               </div>
-            </div>
 
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/png,.png"
-              onChange={handleFileChange}
-              className="hidden"
-            />
+              <div className="mt-5 flex justify-center">
+                <div className="alpha-checkerboard flex h-40 w-40 items-center justify-center rounded-2xl border border-[#2C3344] p-3">
+                  <canvas
+                    ref={canvasRef}
+                    width={16}
+                    height={16}
+                    aria-label={`Ảnh ${selectedSprite.label} 16x16 pixel`}
+                    className="pixelated h-32 w-32"
+                  />
+                </div>
+              </div>
 
-            <button
-              type="button"
-              onClick={handleSelectImageClick}
-              className="mt-6 flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-xl border border-[#32394A] bg-[#202533] px-4 py-3 text-base font-semibold text-white transition-colors duration-150 hover:bg-[#282F40] active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-400"
-            >
-              <Upload className="h-5 w-5 shrink-0" aria-hidden="true" />
-              <span>Chọn ảnh PNG 16x16 thay thế</span>
-            </button>
-          </section>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/png,.png"
+                onChange={handleFileChange}
+                className="hidden"
+              />
+
+              <button
+                type="button"
+                onClick={handleSelectImageClick}
+                className="mt-6 flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-xl border border-[#32394A] bg-[#202533] px-4 py-3 text-base font-semibold text-white transition-colors duration-150 hover:bg-[#282F40] active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-400"
+              >
+                <Upload className="h-5 w-5 shrink-0" aria-hidden="true" />
+                <span>Chọn ảnh PNG 16x16 thay thế</span>
+              </button>
+            </section>
+
+            <section className="rounded-2xl border border-[#232834] bg-[#161922] p-5 sm:p-6">
+              <h2 className="text-lg font-semibold text-white">Ảnh da NPC Luffy</h2>
+              <p className="mt-1 font-mono text-xs text-[#94A3B8] break-all">
+                {LUFFY_TEXTURE_PATH} · 64×64 px
+              </p>
+
+              <div className="mt-5 flex justify-center">
+                <div className="alpha-checkerboard flex h-40 w-40 items-center justify-center rounded-2xl border border-[#2C3344] p-3">
+                  <canvas
+                    ref={luffyCanvasRef}
+                    width={64}
+                    height={64}
+                    aria-label="Ảnh da Luffy 64x64 pixel"
+                    className="pixelated h-32 w-32"
+                  />
+                </div>
+              </div>
+
+              <input
+                ref={luffyFileInputRef}
+                type="file"
+                accept="image/png,.png"
+                onChange={handleLuffyFileChange}
+                className="hidden"
+              />
+
+              <button
+                type="button"
+                onClick={handleSelectLuffyImageClick}
+                className="mt-6 flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-xl border border-[#32394A] bg-[#202533] px-4 py-3 text-base font-semibold text-white transition-colors duration-150 hover:bg-[#282F40] active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-400"
+              >
+                <Upload className="h-5 w-5 shrink-0" aria-hidden="true" />
+                <span>Chọn ảnh PNG 64x64 thay thế</span>
+              </button>
+            </section>
+          </div>
 
           {/* Cột phải: Kiểm tra tệp trước khi tải & Nút tải */}
           <div className="flex flex-col gap-6 lg:col-span-7">
@@ -396,13 +551,16 @@ export default function App() {
               </h2>
               <ol className="mt-3 space-y-2 text-sm leading-relaxed text-[#CBD5E1] list-decimal list-inside">
                 <li>
-                  Tải <span className="font-mono text-white">KiemDauTien.mcaddon</span>, chạm mở bằng Minecraft Bedrock (Android) và bật cả Behavior Pack + Resource Pack.
+                  Tải <span className="font-mono text-white">KiemDauTien.mcaddon</span>, mở bằng Minecraft Bedrock (Android), bật cả Behavior Pack + Resource Pack và bật <span className="font-semibold text-white">Beta APIs</span>.
                 </li>
                 <li>
-                  Mở Bàn chế tạo để thử công thức 3×3 của <span className="font-semibold text-white">Thanh Kiếm Florentino</span> (Hàng 1: Sắt ô trái; Hàng 2: Kim cương ô giữa; Hàng 3: Que ô giữa, Sắt ô phải) hoặc dùng lệnh <span className="font-mono text-white">/give @s kiem:florentino</span>.
+                  Vào kho đồ Sáng tạo lấy <span className="font-semibold text-white">Trứng gọi Luffy</span> (hoặc <span className="font-mono text-white">/summon kiem:luffy</span>) để gọi Luffy: kiểm tra mũ rơm, sẹo dưới mắt trái, áo vest đỏ hở, quần short xanh, đi dạo và quay đầu nhìn bạn khi đứng gần.
                 </li>
                 <li>
-                  Kiểm tra tên hiển thị <span className="font-semibold text-white">Thanh Kiếm Florentino</span>, hình kiếm hoa đỏ/hồng 16×16, sát thương 5, độ bền 1100, phù phép và ghép sửa trên đe.
+                  Thử dùng trứng gọi Luffy thứ hai: bản mới phải biến mất ngay kèm thông báo <span className="font-semibold text-white">Luffy đã tồn tại trong thế giới</span>.
+                </li>
+                <li>
+                  Đánh hạ Luffy (300 máu) rồi gọi lại bằng trứng → phải gọi được Luffy mới. Thử thoát thế giới rồi vào lại để kiểm tra Luffy vẫn chỉ có 1 và không bị kẹt.
                 </li>
               </ol>
             </section>

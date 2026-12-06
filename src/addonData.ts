@@ -438,6 +438,18 @@ export const TEXT_FILES: AddonTextFile[] = [
       "is_summonable": true,
       "is_experimental": false
     },
+    "component_groups": {
+      "luffy:hostile": {
+        "minecraft:attack": {
+          "damage": 3
+        },
+        "minecraft:behavior.melee_box_attack": {
+          "priority": 2,
+          "speed_multiplier": 0.75,
+          "track_target": true
+        }
+      }
+    },
     "components": {
       "minecraft:type_family": {
         "family": ["luffy", "mob"]
@@ -449,6 +461,9 @@ export const TEXT_FILES: AddonTextFile[] = [
       "minecraft:health": {
         "value": 300,
         "max": 300
+      },
+      "minecraft:follow_range": {
+        "value": 16
       },
       "minecraft:movement": {
         "value": 0.45
@@ -470,11 +485,21 @@ export const TEXT_FILES: AddonTextFile[] = [
       "minecraft:persistent": {},
       "minecraft:nameable": {},
       "minecraft:loot": {
-        "table": "loot_tables/empty.json"
+        "table": "loot_tables/entities/luffy.json"
       },
       "minecraft:conditional_bandwidth_optimization": {},
       "minecraft:behavior.float": {
         "priority": 0
+      },
+      "minecraft:behavior.hurt_by_target": {
+        "priority": 1,
+        "entity_types": {
+          "filters": {
+            "test": "is_family",
+            "subject": "other",
+            "value": "player"
+          }
+        }
       },
       "minecraft:behavior.random_stroll": {
         "priority": 6,
@@ -486,6 +511,23 @@ export const TEXT_FILES: AddonTextFile[] = [
       },
       "minecraft:behavior.random_look_around": {
         "priority": 8
+      }
+    },
+    "events": {
+      "minecraft:entity_spawned": {
+        "remove": {
+          "component_groups": ["luffy:hostile"]
+        }
+      },
+      "luffy:become_hostile": {
+        "add": {
+          "component_groups": ["luffy:hostile"]
+        }
+      },
+      "luffy:become_friendly": {
+        "remove": {
+          "component_groups": ["luffy:hostile"]
+        }
       }
     }
   }
@@ -1196,7 +1238,13 @@ system.runInterval(() => {
   },
   {
     path: 'BP/scripts/luffy.js',
-    content: `import { system, world } from "@minecraft/server";
+    content: `import {
+  EntityComponentTypes,
+  EntityDamageCause,
+  Player,
+  system,
+  world,
+} from "@minecraft/server";
 
 const LUFFY_TYPE_ID = "kiem:luffy";
 const LUFFY_ID_PROP = "kiem:luffy_id";
@@ -1204,8 +1252,29 @@ const LUFFY_DIM_PROP = "kiem:luffy_dim";
 const LUFFY_POS_PROP = "kiem:luffy_pos";
 const DIMENSIONS = ["minecraft:overworld", "minecraft:nether", "minecraft:the_end"];
 
+// Thông số chiến đấu Giai đoạn 2
+const CALM_DELAY_TICKS = 30 * 20;
+const MAX_AGGRO_DISTANCE = 16;
+const MELEE_RANGE = 3;
+const RANGED_MAX_RANGE = 5;
+const RANGED_DAMAGE = 4; // Sát thương tương đương Skeleton (Normal)
+const RANGED_COOLDOWN_TICKS = 30; // 1,5 giây
+const COMBAT_CHECK_INTERVAL_TICKS = 10;
+
 // Lưu vị trí ngay trước khi thực thể bị gỡ để phân biệt chunk unload và bị xóa thật
 const pendingRemovalInfo = new Map();
+
+// Trạng thái chiến đấu trong bộ nhớ (chỉ chạy vòng lặp 10 tick khi Thù địch)
+let combatState = {
+  luffyId: null,
+  state: "friendly", // "friendly" | "cautious" | "hostile"
+  hitCount: 0,
+  targetPlayerId: null,
+  lastHitTick: 0,
+  nextRangedTick: 0,
+};
+let cautiousTimeoutId = undefined;
+let combatIntervalId = undefined;
 
 function saveLuffyState(entity) {
   world.setDynamicProperty(LUFFY_ID_PROP, entity.id);
@@ -1265,6 +1334,144 @@ function getSafeEntity(id) {
   return undefined;
 }
 
+function getAlivePlayer(playerId) {
+  if (typeof playerId !== "string" || playerId.length === 0) return undefined;
+  try {
+    const ent = world.getEntity(playerId);
+    if (!(ent instanceof Player) || !ent.isValid) return undefined;
+    const health = ent.getComponent(EntityComponentTypes.Health);
+    if (!health || health.currentValue <= 0) return undefined;
+    return ent;
+  } catch {
+    return undefined;
+  }
+}
+
+function hasWallBetween(dimension, fromPos, toPos) {
+  const dx = toPos.x - fromPos.x;
+  const dy = toPos.y - fromPos.y;
+  const dz = toPos.z - fromPos.z;
+  const dist = Math.hypot(dx, dy, dz);
+  if (dist < 0.25) return false;
+
+  const dir = { x: dx / dist, y: dy / dist, z: dz / dist };
+  try {
+    const hit = dimension.getBlockFromRay(fromPos, dir, {
+      maxDistance: dist,
+      includePassableBlocks: false,
+      includeLiquidBlocks: false,
+    });
+    return Boolean(hit);
+  } catch {
+    return false;
+  }
+}
+
+function stopCombatTimers() {
+  if (cautiousTimeoutId !== undefined) {
+    system.clearRun(cautiousTimeoutId);
+    cautiousTimeoutId = undefined;
+  }
+  if (combatIntervalId !== undefined) {
+    system.clearRun(combatIntervalId);
+    combatIntervalId = undefined;
+  }
+}
+
+function resetToFriendly(luffy) {
+  stopCombatTimers();
+  combatState = {
+    luffyId: null,
+    state: "friendly",
+    hitCount: 0,
+    targetPlayerId: null,
+    lastHitTick: 0,
+    nextRangedTick: 0,
+  };
+  if (luffy && luffy.isValid) {
+    try {
+      luffy.triggerEvent("luffy:become_friendly");
+    } catch {
+      // Bỏ qua nếu thực thể không còn hợp lệ
+    }
+  }
+}
+
+function startHostileCombatLoop() {
+  if (combatIntervalId !== undefined) {
+    system.clearRun(combatIntervalId);
+    combatIntervalId = undefined;
+  }
+
+  combatIntervalId = system.runInterval(() => {
+    if (combatState.state !== "hostile") {
+      stopCombatTimers();
+      return;
+    }
+
+    const luffy = getSafeEntity(combatState.luffyId);
+    if (!luffy) {
+      resetToFriendly(undefined);
+      return;
+    }
+
+    const luffyHealth = luffy.getComponent(EntityComponentTypes.Health);
+    if (!luffyHealth || luffyHealth.currentValue <= 0) {
+      resetToFriendly(undefined);
+      return;
+    }
+
+    const now = system.currentTick;
+    if (now - combatState.lastHitTick >= CALM_DELAY_TICKS) {
+      resetToFriendly(luffy);
+      return;
+    }
+
+    const target = getAlivePlayer(combatState.targetPlayerId);
+    if (!target || target.dimension.id !== luffy.dimension.id) {
+      resetToFriendly(luffy);
+      return;
+    }
+
+    const dist = Math.hypot(
+      target.location.x - luffy.location.x,
+      target.location.y - luffy.location.y,
+      target.location.z - luffy.location.z
+    );
+
+    if (dist > MAX_AGGRO_DISTANCE) {
+      resetToFriendly(luffy);
+      return;
+    }
+
+    // Cao su viễn kích: từ 3 đến 5 block, không bị tường chắn, hồi chiêu 1,5 giây
+    if (dist >= MELEE_RANGE && dist <= RANGED_MAX_RANGE && now >= combatState.nextRangedTick) {
+      const luffyEye = {
+        x: luffy.location.x,
+        y: luffy.location.y + 1.5,
+        z: luffy.location.z,
+      };
+      const targetBody = {
+        x: target.location.x,
+        y: target.location.y + 1.1,
+        z: target.location.z,
+      };
+
+      if (!hasWallBetween(luffy.dimension, luffyEye, targetBody)) {
+        try {
+          target.applyDamage(RANGED_DAMAGE, {
+            cause: EntityDamageCause.entityAttack,
+            damagingEntity: luffy,
+          });
+        } catch {
+          // Bỏ qua nếu mục tiêu không nhận sát thương
+        }
+        combatState.nextRangedTick = now + RANGED_COOLDOWN_TICKS;
+      }
+    }
+  }, COMBAT_CHECK_INTERVAL_TICKS);
+}
+
 // Đồng bộ trạng thái khi vào thế giới để tránh nhân bản hoặc kẹt trạng thái
 function reconcileLuffyOnReady() {
   const loadedLuffies = findLoadedLuffies();
@@ -1273,6 +1480,14 @@ function reconcileLuffyOnReady() {
   if (loadedLuffies.length > 0) {
     const keeper = loadedLuffies.find((e) => e.id === savedId) ?? loadedLuffies[0];
     saveLuffyState(keeper);
+
+    if (combatState.luffyId !== keeper.id || combatState.state !== "hostile") {
+      try {
+        keeper.triggerEvent("luffy:become_friendly");
+      } catch {
+        // Bỏ qua
+      }
+    }
 
     for (const e of loadedLuffies) {
       if (e.id !== keeper.id) {
@@ -1344,6 +1559,13 @@ world.afterEvents.entityLoad.subscribe((event) => {
 
   if (typeof savedId !== "string" || savedId === entity.id) {
     saveLuffyState(entity);
+    if (combatState.luffyId !== entity.id || combatState.state !== "hostile") {
+      try {
+        entity.triggerEvent("luffy:become_friendly");
+      } catch {
+        // Bỏ qua
+      }
+    }
     return;
   }
 
@@ -1368,10 +1590,82 @@ world.afterEvents.entityLoad.subscribe((event) => {
   }
 });
 
-// Tự xóa trạng thái khi Luffy chết
+// Xử lý 3 thái độ chiến đấu khi Luffy bị người chơi đánh
+world.afterEvents.entityHurt.subscribe((event) => {
+  const { hurtEntity, damageSource } = event;
+  if (!hurtEntity || !hurtEntity.isValid || hurtEntity.typeId !== LUFFY_TYPE_ID) return;
+
+  const attacker = damageSource?.damagingEntity;
+  if (!(attacker instanceof Player) || !attacker.isValid) return;
+
+  const luffyHealth = hurtEntity.getComponent(EntityComponentTypes.Health);
+  if (!luffyHealth || luffyHealth.currentValue <= 0) return;
+
+  const attackerHealth = attacker.getComponent(EntityComponentTypes.Health);
+  if (!attackerHealth || attackerHealth.currentValue <= 0) return;
+
+  const now = system.currentTick;
+
+  if (combatState.luffyId !== hurtEntity.id) {
+    resetToFriendly(hurtEntity);
+  }
+
+  if (combatState.state === "friendly") {
+    // Lần đánh 1: Cảnh giác (chưa đánh trả)
+    combatState.luffyId = hurtEntity.id;
+    combatState.state = "cautious";
+    combatState.hitCount = 1;
+    combatState.targetPlayerId = attacker.id;
+    combatState.lastHitTick = now;
+
+    cautiousTimeoutId = system.runTimeout(() => {
+      cautiousTimeoutId = undefined;
+      if (combatState.state === "cautious" && combatState.luffyId === hurtEntity.id) {
+        resetToFriendly(getSafeEntity(hurtEntity.id));
+      }
+    }, CALM_DELAY_TICKS);
+  } else if (combatState.state === "cautious") {
+    // Lần đánh 2: Thù địch
+    if (cautiousTimeoutId !== undefined) {
+      system.clearRun(cautiousTimeoutId);
+      cautiousTimeoutId = undefined;
+    }
+
+    combatState.luffyId = hurtEntity.id;
+    combatState.state = "hostile";
+    combatState.hitCount = 2;
+    combatState.targetPlayerId = attacker.id;
+    combatState.lastHitTick = now;
+    combatState.nextRangedTick = now + 10;
+
+    try {
+      hurtEntity.triggerEvent("luffy:become_hostile");
+    } catch {
+      // Bỏ qua
+    }
+    startHostileCombatLoop();
+  } else {
+    // Đang Thù địch: làm mới mốc 30 giây và giữ/cập nhật mục tiêu là người chơi vừa đánh
+    combatState.hitCount += 1;
+    combatState.targetPlayerId = attacker.id;
+    combatState.lastHitTick = now;
+  }
+});
+
+// Tự xóa trạng thái khi Luffy chết hoặc mục tiêu chết
 world.afterEvents.entityDie.subscribe((event) => {
   const { deadEntity } = event;
-  if (!deadEntity || deadEntity.typeId !== LUFFY_TYPE_ID) return;
+  if (!deadEntity) return;
+
+  if (deadEntity.id === combatState.targetPlayerId) {
+    resetToFriendly(getSafeEntity(combatState.luffyId));
+  }
+
+  if (deadEntity.typeId !== LUFFY_TYPE_ID) return;
+
+  if (combatState.luffyId === deadEntity.id) {
+    resetToFriendly(undefined);
+  }
 
   const savedId = world.getDynamicProperty(LUFFY_ID_PROP);
   if (savedId === deadEntity.id || typeof savedId !== "string") {
@@ -1381,6 +1675,13 @@ world.afterEvents.entityDie.subscribe((event) => {
     } else {
       clearLuffyState();
     }
+  }
+});
+
+// Dừng thù địch ngay khi người chơi mục tiêu thoát game
+world.afterEvents.playerLeave.subscribe((event) => {
+  if (event.playerId === combatState.targetPlayerId) {
+    resetToFriendly(getSafeEntity(combatState.luffyId));
   }
 });
 
@@ -1405,6 +1706,18 @@ world.afterEvents.entityRemove.subscribe((event) => {
 
   if (!info && event.typeId !== LUFFY_TYPE_ID) return;
 
+  if (combatState.luffyId === removedId) {
+    stopCombatTimers();
+    combatState = {
+      luffyId: null,
+      state: "friendly",
+      hitCount: 0,
+      targetPlayerId: null,
+      lastHitTick: 0,
+      nextRangedTick: 0,
+    };
+  }
+
   system.run(() => {
     if (world.getAllPlayers().length === 0) return;
 
@@ -1427,6 +1740,33 @@ world.afterEvents.entityRemove.subscribe((event) => {
     }
   });
 });
+`,
+  },
+  {
+    path: 'BP/loot_tables/entities/luffy.json',
+    content: `{
+  "pools": [
+    {
+      "rolls": 1,
+      "conditions": [
+        {
+          "condition": "killed_by_player"
+        },
+        {
+          "condition": "random_chance",
+          "chance": 0.25
+        }
+      ],
+      "entries": [
+        {
+          "type": "item",
+          "name": "minecraft:nether_star",
+          "weight": 1
+        }
+      ]
+    }
+  ]
+}
 `,
   },
   ...LOOT_TABLE_FILES,

@@ -7,11 +7,13 @@ import JSZip from 'jszip';
 import { CheckCircle2, Download, AlertTriangle, Upload } from 'lucide-react';
 import { ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  DOLLAR_TEXTURE_PATH,
   LUFFY_TEXTURE_PATH,
   SWORD_SPRITES,
   SwordSpriteSpec,
   TEXT_FILES,
   canvasToPngBytes,
+  drawDollarSpriteOnCanvas,
   drawLuffySkinOnCanvas,
   drawSwordSpriteOnCanvas,
 } from './addonData';
@@ -28,6 +30,8 @@ export default function App() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const luffyCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const luffyFileInputRef = useRef<HTMLInputElement | null>(null);
+  const dollarCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const dollarFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [selectedId, setSelectedId] = useState<SwordSpriteSpec['id']>('kiem_lua');
   const [textures, setTextures] = useState<TextureMap>({
@@ -38,6 +42,7 @@ export default function App() {
     florentino: null,
   });
   const [luffyTexture, setLuffyTexture] = useState<Uint8Array | null>(null);
+  const [dollarTexture, setDollarTexture] = useState<Uint8Array | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadDone, setDownloadDone] = useState(false);
 
@@ -70,6 +75,15 @@ export default function App() {
         luffyBytes = new Uint8Array(0);
       }
 
+      const dollarCanvas = document.createElement('canvas');
+      drawDollarSpriteOnCanvas(dollarCanvas);
+      let dollarBytes: Uint8Array;
+      try {
+        dollarBytes = await canvasToPngBytes(dollarCanvas);
+      } catch {
+        dollarBytes = new Uint8Array(0);
+      }
+
       if (!cancelled) {
         setTextures((prev) => ({
           kiem_lua: prev.kiem_lua ?? next.kiem_lua ?? new Uint8Array(0),
@@ -79,6 +93,7 @@ export default function App() {
           florentino: prev.florentino ?? next.florentino ?? new Uint8Array(0),
         }));
         setLuffyTexture((prev) => prev ?? luffyBytes);
+        setDollarTexture((prev) => prev ?? dollarBytes);
       }
     }
 
@@ -163,6 +178,43 @@ export default function App() {
     img.src = url;
   }, [luffyTexture]);
 
+  // Vẽ lại canvas xem trước ảnh Đô la 16x16
+  useEffect(() => {
+    const canvas = dollarCanvasRef.current;
+    if (!canvas) return;
+
+    if (!dollarTexture) {
+      drawDollarSpriteOnCanvas(canvas);
+      return;
+    }
+
+    if (dollarTexture.byteLength === 0) {
+      canvas.width = 16;
+      canvas.height = 16;
+      canvas.getContext('2d')?.clearRect(0, 0, 16, 16);
+      return;
+    }
+
+    const blob = new Blob([dollarTexture.buffer as ArrayBuffer], { type: 'image/png' });
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      canvas.width = 16;
+      canvas.height = 16;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.clearRect(0, 0, 16, 16);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(img, 0, 0, 16, 16);
+      }
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+    };
+    img.src = url;
+  }, [dollarTexture]);
+
   const checkedFiles: CheckedFile[] = useMemo(() => {
     const encoder = new TextEncoder();
     const textEntries = TEXT_FILES.map((file) => ({
@@ -179,18 +231,23 @@ export default function App() {
       ...textEntries,
       ...textureEntries,
       {
+        path: DOLLAR_TEXTURE_PATH,
+        bytes: dollarTexture?.byteLength ?? 0,
+      },
+      {
         path: LUFFY_TEXTURE_PATH,
         bytes: luffyTexture?.byteLength ?? 0,
       },
     ];
-  }, [textures, luffyTexture]);
+  }, [textures, dollarTexture, luffyTexture]);
 
   const hasEmptyFile = useMemo(
     () =>
       SWORD_SPRITES.some((s) => textures[s.id] === null) ||
+      dollarTexture === null ||
       luffyTexture === null ||
       checkedFiles.some((file) => file.bytes === 0),
-    [checkedFiles, textures, luffyTexture]
+    [checkedFiles, textures, dollarTexture, luffyTexture]
   );
 
   const handleSelectImageClick = () => {
@@ -307,6 +364,60 @@ export default function App() {
     }
   };
 
+  const handleSelectDollarImageClick = () => {
+    dollarFileInputRef.current?.click();
+  };
+
+  const handleDollarFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    setDownloadDone(false);
+
+    if (file.size === 0) {
+      setDollarTexture(new Uint8Array(0));
+      return;
+    }
+
+    const objectUrl = URL.createObjectURL(file);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = () => reject(new Error('Không đọc được ảnh PNG.'));
+        image.src = objectUrl;
+      });
+
+      const canvas = document.createElement('canvas');
+      canvas.width = 16;
+      canvas.height = 16;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      ctx.clearRect(0, 0, 16, 16);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(img, 0, 0, 16, 16);
+
+      let nextBytes: Uint8Array;
+      if (
+        img.width === 16 &&
+        img.height === 16 &&
+        (file.type === 'image/png' || file.name.toLowerCase().endsWith('.png'))
+      ) {
+        nextBytes = new Uint8Array(await file.arrayBuffer());
+      } else {
+        nextBytes = await canvasToPngBytes(canvas);
+      }
+
+      setDollarTexture(nextBytes);
+    } catch {
+      // Giữ nguyên ảnh hiện tại nếu file chọn không hợp lệ
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  };
+
   const handleDownloadAddon = async () => {
     if (isDownloading || hasEmptyFile) return;
 
@@ -322,6 +433,9 @@ export default function App() {
         if (bytes) {
           zip.file(sprite.texturePath, bytes);
         }
+      }
+      if (dollarTexture) {
+        zip.file(DOLLAR_TEXTURE_PATH, dollarTexture);
       }
       if (luffyTexture) {
         zip.file(LUFFY_TEXTURE_PATH, luffyTexture);
@@ -415,6 +529,42 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleSelectImageClick}
+                className="mt-6 flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-xl border border-[#32394A] bg-[#202533] px-4 py-3 text-base font-semibold text-white transition-colors duration-150 hover:bg-[#282F40] active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-400"
+              >
+                <Upload className="h-5 w-5 shrink-0" aria-hidden="true" />
+                <span>Chọn ảnh PNG 16x16 thay thế</span>
+              </button>
+            </section>
+
+            <section className="rounded-2xl border border-[#232834] bg-[#161922] p-5 sm:p-6">
+              <h2 className="text-lg font-semibold text-white">Ảnh Đô la</h2>
+              <p className="mt-1 font-mono text-xs text-[#94A3B8] break-all">
+                {DOLLAR_TEXTURE_PATH} · 16×16 px
+              </p>
+
+              <div className="mt-5 flex justify-center">
+                <div className="alpha-checkerboard flex h-40 w-40 items-center justify-center rounded-2xl border border-[#2C3344] p-3">
+                  <canvas
+                    ref={dollarCanvasRef}
+                    width={16}
+                    height={16}
+                    aria-label="Ảnh Đô la 16x16 pixel"
+                    className="pixelated h-32 w-32"
+                  />
+                </div>
+              </div>
+
+              <input
+                ref={dollarFileInputRef}
+                type="file"
+                accept="image/png,.png"
+                onChange={handleDollarFileChange}
+                className="hidden"
+              />
+
+              <button
+                type="button"
+                onClick={handleSelectDollarImageClick}
                 className="mt-6 flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-xl border border-[#32394A] bg-[#202533] px-4 py-3 text-base font-semibold text-white transition-colors duration-150 hover:bg-[#282F40] active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-400"
               >
                 <Upload className="h-5 w-5 shrink-0" aria-hidden="true" />
@@ -554,13 +704,16 @@ export default function App() {
                   Tải <span className="font-mono text-white">KiemDauTien.mcaddon</span>, mở bằng Minecraft Bedrock (Android), bật cả Behavior Pack + Resource Pack và bật <span className="font-semibold text-white">Beta APIs</span>.
                 </li>
                 <li>
-                  Vào kho đồ Sáng tạo lấy <span className="font-semibold text-white">Trứng gọi Luffy</span> (hoặc <span className="font-mono text-white">/summon kiem:luffy</span>) để gọi Luffy: kiểm tra mũ rơm, sẹo dưới mắt trái, áo vest đỏ hở, quần short xanh, đi dạo và quay đầu nhìn bạn khi đứng gần.
+                  Lấy Đô la để thử bằng lệnh <span className="font-mono text-white">/give @s kiem:do_la 64</span> (hoặc nhiều hơn) và gọi Luffy bằng Trứng gọi Luffy. Đứng gần trong 5 ô xem Luffy chào hỏi (tối đa 1 lần mỗi 60 giây).
                 </li>
                 <li>
-                  Thử dùng trứng gọi Luffy thứ hai: bản mới phải biến mất ngay kèm thông báo <span className="font-semibold text-white">Luffy đã tồn tại trong thế giới</span>.
+                  Chạm nút tương tác <span className="font-semibold text-white">Mở cửa hàng</span> vào Luffy khi đang Thân thiện → kiểm tra đúng 6 món có giá $, số Đô la hiện có. Đóng mở lại hoặc thoát thế giới vào lại vẫn giữ đúng 6 món đó.
                 </li>
                 <li>
-                  Đánh hạ Luffy (300 máu) rồi gọi lại bằng trứng → phải gọi được Luffy mới. Thử thoát thế giới rồi vào lại để kiểm tra Luffy vẫn chỉ có 1 và không bị kẹt.
+                  Thử mua món khi đủ tiền (nhận đồ + mất tiền + món chuyển sang <span className="font-semibold text-white">Hết hàng</span>), khi thiếu tiền (từ chối + không mất tiền), khi túi đầy (báo lỗi + không mất tiền), và đánh Luffy 1 cái để kiểm tra trạng thái Cảnh giác không mở được cửa hàng.
+                </li>
+                <li>
+                  Hạ Luffy và gọi Luffy mới → cửa hàng làm mới lại 6 món ngẫu nhiên theo trọng số.
                 </li>
               </ol>
             </section>

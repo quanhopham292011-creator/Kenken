@@ -6,6 +6,7 @@ export {
   type SwordSpriteSpec,
 } from './swordSprites';
 export { LUFFY_TEXTURE_PATH, drawLuffySkinOnCanvas } from './luffySkin';
+export { DOLLAR_TEXTURE_PATH, drawDollarSpriteOnCanvas } from './dollarSprite';
 
 export interface AddonTextFile {
   path: string;
@@ -42,6 +43,10 @@ export const TEXT_FILES: AddonTextFile[] = [
     {
       "module_name": "@minecraft/server",
       "version": "2.14.0-beta"
+    },
+    {
+      "module_name": "@minecraft/server-ui",
+      "version": "2.6.0-beta"
     }
   ]
 }
@@ -281,6 +286,32 @@ export const TEXT_FILES: AddonTextFile[] = [
 `,
   },
   {
+    path: 'BP/items/do_la.json',
+    content: `{
+  "format_version": "1.21.0",
+  "minecraft:item": {
+    "description": {
+      "identifier": "kiem:do_la",
+      "menu_category": {
+        "category": "items"
+      }
+    },
+    "components": {
+      "minecraft:icon": {
+        "textures": {
+          "default": "do_la"
+        }
+      },
+      "minecraft:display_name": {
+        "value": "Đô la"
+      },
+      "minecraft:max_stack_size": 64
+    }
+  }
+}
+`,
+  },
+  {
     path: 'BP/recipes/kiem_lua_recipe.json',
     content: `{
   "format_version": "1.20.10",
@@ -439,6 +470,23 @@ export const TEXT_FILES: AddonTextFile[] = [
       "is_experimental": false
     },
     "component_groups": {
+      "luffy:friendly_interact": {
+        "minecraft:interact": {
+          "interactions": [
+            {
+              "on_interact": {
+                "filters": {
+                  "test": "is_family",
+                  "subject": "other",
+                  "value": "player"
+                }
+              },
+              "interact_text": "action.interact.luffy_shop",
+              "swing": false
+            }
+          ]
+        }
+      },
       "luffy:hostile": {
         "minecraft:attack": {
           "damage": 3
@@ -515,16 +563,30 @@ export const TEXT_FILES: AddonTextFile[] = [
     },
     "events": {
       "minecraft:entity_spawned": {
+        "add": {
+          "component_groups": ["luffy:friendly_interact"]
+        },
         "remove": {
           "component_groups": ["luffy:hostile"]
+        }
+      },
+      "luffy:become_cautious": {
+        "remove": {
+          "component_groups": ["luffy:friendly_interact", "luffy:hostile"]
         }
       },
       "luffy:become_hostile": {
         "add": {
           "component_groups": ["luffy:hostile"]
+        },
+        "remove": {
+          "component_groups": ["luffy:friendly_interact"]
         }
       },
       "luffy:become_friendly": {
+        "add": {
+          "component_groups": ["luffy:friendly_interact"]
+        },
         "remove": {
           "component_groups": ["luffy:hostile"]
         }
@@ -1237,6 +1299,343 @@ system.runInterval(() => {
 `,
   },
   {
+    path: 'BP/scripts/luffy_shop.js',
+    content: `import { EntityComponentTypes, ItemStack, world } from "@minecraft/server";
+import { ActionFormData } from "@minecraft/server-ui";
+
+// =========================================================================
+// BẢNG CẤU HÌNH CỬA HÀNG LUFFY (CHỈ CẦN SỬA TẠI ĐÂY)
+// weight: tỷ lệ xuất hiện (6 = hay gặp, 3 = vừa, 1 = hiếm)
+// =========================================================================
+export const DOLLAR_ITEM_ID = "kiem:do_la";
+export const SHOP_OFFER_COUNT = 6;
+const SHOP_PROP_KEY = "kiem:luffy_shop";
+
+export const SHOP_ITEMS = [
+  // Tỷ lệ 6
+  { id: "minecraft:ink_sac", name: "Túi mực", price: 15, weight: 6 },
+  { id: "minecraft:tripwire_hook", name: "Móc bẫy dây", price: 12, weight: 6 },
+  { id: "minecraft:leather_boots", name: "Giày da", price: 20, weight: 6 },
+  { id: "minecraft:nautilus_shell", name: "Vỏ ốc anh vũ", price: 40, weight: 6 },
+  { id: "minecraft:name_tag", name: "Thẻ tên", price: 50, weight: 6 },
+  { id: "minecraft:saddle", name: "Yên cưỡi", price: 60, weight: 6 },
+  // Tỷ lệ 3
+  { id: "minecraft:totem_of_undying", name: "Vật tổ bất tử", price: 150, weight: 3 },
+  { id: "minecraft:heart_of_the_sea", name: "Trái tim biển cả", price: 120, weight: 3 },
+  { id: "kiem:kiem_bang", name: "Kiếm Băng", price: 120, weight: 3 },
+  { id: "kiem:kiem_lua", name: "Kiếm Lửa", price: 200, weight: 3 },
+  // Tỷ lệ 1
+  { id: "minecraft:elytra", name: "Cánh cứng (Elytra)", price: 300, weight: 1 },
+  { id: "kiem:yoru", name: "Hắc Kiếm Yoru", price: 400, weight: 1 },
+];
+
+// Hội thoại của Luffy (ngẫu nhiên, không lặp lại câu ngay trước đó)
+const DIALOGUE_LINES = {
+  meet: [
+    "Này! Muốn mua gì không?",
+    "Hôm nay có nhiều đồ hay lắm đấy, xem thử đi!",
+    "Tớ mới kiếm được mấy món xịn nè, lại đây coi không?",
+  ],
+  openShop: [
+    "Xem hàng đi! Có nhiều món thú vị đấy!",
+    "Cứ chọn thoải mái đi, món nào cũng đáng tiền cả!",
+    "Hàng tuyển đấy nhé, ưng món nào thì lấy luôn!",
+  ],
+  buySuccess: [
+    "Shishishi! Giao dịch thành công!",
+    "Cảm ơn nhé! Dùng cẩn thận đấy!",
+    "Tuyệt vời! Chúc cậu đi phiêu lưu vui vẻ!",
+  ],
+  notEnoughMoney: [
+    "Hết tiền rồi à?",
+    "Chưa đủ Đô la rồi! Đi kiếm thêm rồi quay lại nhé!",
+    "Thiếu mất một ít tiền rồi nè, cố thêm chút nữa!",
+  ],
+  attackedFirst: [
+    "Này! Cậu đang làm gì vậy?!",
+    "Đau đấy nhé! Sao tự dưng lại đánh tớ?!",
+    "Này! Dừng tay lại đi, tớ không đùa đâu!",
+  ],
+};
+
+const lastDialogueIndex = new Map();
+const activeShopPlayers = new Set();
+const SHOP_ITEM_MAP = new Map(SHOP_ITEMS.map((item) => [item.id, item]));
+
+export function sayLuffyDialogue(player, situationKey) {
+  if (!player || !player.isValid) return;
+  const list = DIALOGUE_LINES[situationKey];
+  if (!list || list.length === 0) return;
+
+  const prevIdx = lastDialogueIndex.get(situationKey);
+  let nextIdx = Math.floor(Math.random() * list.length);
+  if (list.length > 1 && nextIdx === prevIdx) {
+    nextIdx = (nextIdx + 1 + Math.floor(Math.random() * (list.length - 1))) % list.length;
+  }
+  lastDialogueIndex.set(situationKey, nextIdx);
+
+  try {
+    player.sendMessage("[Luffy] " + list[nextIdx]);
+  } catch {
+    // Hội thoại không bao giờ làm gián đoạn giao dịch
+  }
+}
+
+function rollWeightedOffers() {
+  const pool = [...SHOP_ITEMS];
+  const picked = [];
+  const count = Math.min(SHOP_OFFER_COUNT, pool.length);
+
+  for (let i = 0; i < count; i++) {
+    let totalWeight = 0;
+    for (const entry of pool) {
+      totalWeight += Math.max(0, Number(entry.weight) || 0);
+    }
+    if (totalWeight <= 0) break;
+
+    let roll = Math.random() * totalWeight;
+    let chosenIdx = pool.length - 1;
+    for (let j = 0; j < pool.length; j++) {
+      roll -= Math.max(0, Number(pool[j].weight) || 0);
+      if (roll <= 0) {
+        chosenIdx = j;
+        break;
+      }
+    }
+
+    const [chosen] = pool.splice(chosenIdx, 1);
+    picked.push({ id: chosen.id, bought: false });
+  }
+
+  return picked;
+}
+
+function hydrateOffers(rawList) {
+  if (!Array.isArray(rawList)) return null;
+  const seen = new Set();
+  const offers = [];
+
+  for (const entry of rawList) {
+    if (!entry || typeof entry.id !== "string" || seen.has(entry.id)) continue;
+    const config = SHOP_ITEM_MAP.get(entry.id);
+    if (!config) continue;
+    seen.add(entry.id);
+    offers.push({
+      id: config.id,
+      name: config.name,
+      price: config.price,
+      bought: Boolean(entry.bought),
+    });
+  }
+
+  return offers.length > 0 ? offers : null;
+}
+
+function saveOffers(offers) {
+  const minimal = offers.map((o) => ({ id: o.id, bought: Boolean(o.bought) }));
+  world.setDynamicProperty(SHOP_PROP_KEY, JSON.stringify(minimal));
+}
+
+export function ensureLuffyShop() {
+  const raw = world.getDynamicProperty(SHOP_PROP_KEY);
+  if (typeof raw === "string" && raw.length > 0) {
+    try {
+      const parsed = hydrateOffers(JSON.parse(raw));
+      if (parsed && parsed.length === Math.min(SHOP_OFFER_COUNT, SHOP_ITEMS.length)) {
+        return parsed;
+      }
+    } catch {
+      // Dữ liệu hỏng sẽ tạo lại
+    }
+  }
+
+  const fresh = hydrateOffers(rollWeightedOffers()) ?? [];
+  saveOffers(fresh);
+  return fresh;
+}
+
+export function resetLuffyShop() {
+  const fresh = hydrateOffers(rollWeightedOffers()) ?? [];
+  saveOffers(fresh);
+  return fresh;
+}
+
+export function clearLuffyShop() {
+  world.setDynamicProperty(SHOP_PROP_KEY, undefined);
+}
+
+function countDollars(container) {
+  let total = 0;
+  for (let i = 0; i < container.size; i++) {
+    const item = container.getItem(i);
+    if (item && item.typeId === DOLLAR_ITEM_ID) {
+      total += item.amount;
+    }
+  }
+  return total;
+}
+
+function canFitPurchasedItem(container, itemStack, dollarPrice) {
+  if (container.emptySlotsCount > 0) return true;
+
+  let freedDollarSlot = false;
+  let remainingPrice = dollarPrice;
+
+  for (let i = 0; i < container.size; i++) {
+    const slotItem = container.getItem(i);
+    if (!slotItem) return true;
+
+    if (
+      slotItem.typeId === itemStack.typeId &&
+      slotItem.amount < slotItem.maxAmount &&
+      slotItem.isStackableWith(itemStack)
+    ) {
+      return true;
+    }
+
+    if (remainingPrice > 0 && slotItem.typeId === DOLLAR_ITEM_ID) {
+      if (slotItem.amount <= remainingPrice) {
+        freedDollarSlot = true;
+      }
+      remainingPrice -= Math.min(slotItem.amount, remainingPrice);
+    }
+  }
+
+  return freedDollarSlot;
+}
+
+function deductDollars(container, amount) {
+  let remaining = amount;
+  for (let i = 0; i < container.size && remaining > 0; i++) {
+    const item = container.getItem(i);
+    if (!item || item.typeId !== DOLLAR_ITEM_ID) continue;
+
+    if (item.amount <= remaining) {
+      remaining -= item.amount;
+      container.getSlot(i).setItem(undefined);
+    } else {
+      item.amount -= remaining;
+      remaining = 0;
+      container.getSlot(i).setItem(item);
+    }
+  }
+  return remaining === 0;
+}
+
+function refundDollars(container, amount, player) {
+  let remaining = amount;
+  while (remaining > 0) {
+    const batch = Math.min(64, remaining);
+    remaining -= batch;
+    const leftover = container.addItem(new ItemStack(DOLLAR_ITEM_ID, batch));
+    if (leftover) {
+      try {
+        player.dimension.spawnItem(leftover, player.location);
+      } catch {
+        // Bỏ qua nếu không thể thả item
+      }
+    }
+  }
+}
+
+export async function openLuffyShop(player, luffy, isFriendlyFn) {
+  if (!player || !player.isValid) return;
+  if (!luffy || !luffy.isValid || !isFriendlyFn()) return;
+  if (activeShopPlayers.has(player.id)) return;
+
+  activeShopPlayers.add(player.id);
+  try {
+    const inventoryComp = player.getComponent(EntityComponentTypes.Inventory);
+    const container = inventoryComp?.container;
+    if (!container) return;
+
+    const offers = ensureLuffyShop();
+    const balance = countDollars(container);
+
+    const form = new ActionFormData()
+      .title("Cửa Hàng Của Luffy")
+      .body(
+        "Đô la hiện có: " +
+          balance +
+          "$\\nChọn món muốn mua (mỗi lần Luffy xuất hiện chỉ mua 1 lần/món):"
+      );
+
+    for (const offer of offers) {
+      if (offer.bought) {
+        form.button(offer.name + " - Hết hàng");
+      } else {
+        form.button(offer.name + " - " + offer.price + "$");
+      }
+    }
+
+    sayLuffyDialogue(player, "openShop");
+
+    const response = await form.show(player);
+    if (response.canceled || response.selection === undefined) return;
+
+    // Kiểm tra lại sau khi đóng form đề phòng Luffy đổi thái độ hoặc chết lúc đang mở
+    if (!player.isValid || !luffy.isValid || !isFriendlyFn()) {
+      player.sendMessage("[Luffy] Bây giờ không thể giao dịch!");
+      return;
+    }
+
+    const latestOffers = ensureLuffyShop();
+    const chosen = latestOffers[response.selection];
+    if (!chosen) return;
+
+    if (chosen.bought) {
+      player.sendMessage("[Luffy] Món " + chosen.name + " đã hết hàng rồi!");
+      return;
+    }
+
+    const latestContainer = player.getComponent(EntityComponentTypes.Inventory)?.container;
+    if (!latestContainer) return;
+
+    const currentBalance = countDollars(latestContainer);
+    if (currentBalance < chosen.price) {
+      sayLuffyDialogue(player, "notEnoughMoney");
+      player.sendMessage(
+        "Không đủ Đô la! Cần " + chosen.price + "$, bạn hiện có " + currentBalance + "$."
+      );
+      return;
+    }
+
+    let rewardStack;
+    try {
+      rewardStack = new ItemStack(chosen.id, 1);
+    } catch {
+      player.sendMessage("Không thể tạo vật phẩm " + chosen.name + ".");
+      return;
+    }
+
+    if (!canFitPurchasedItem(latestContainer, rewardStack, chosen.price)) {
+      player.sendMessage("Túi đồ đã đầy! Hãy dọn trống ít nhất 1 ô trước khi mua.");
+      return;
+    }
+
+    const paid = deductDollars(latestContainer, chosen.price);
+    if (!paid) {
+      player.sendMessage("Giao dịch bị hủy do không thể trừ Đô la an toàn.");
+      return;
+    }
+
+    const leftover = latestContainer.addItem(rewardStack);
+    if (leftover) {
+      refundDollars(latestContainer, chosen.price, player);
+      player.sendMessage("Túi đồ không đủ chỗ, đã hoàn lại " + chosen.price + "$ cho bạn.");
+      return;
+    }
+
+    chosen.bought = true;
+    saveOffers(latestOffers);
+    sayLuffyDialogue(player, "buySuccess");
+  } finally {
+    activeShopPlayers.delete(player.id);
+  }
+}
+`,
+  },
+  {
     path: 'BP/scripts/luffy.js',
     content: `import {
   EntityComponentTypes,
@@ -1245,6 +1644,13 @@ system.runInterval(() => {
   system,
   world,
 } from "@minecraft/server";
+import {
+  clearLuffyShop,
+  ensureLuffyShop,
+  openLuffyShop,
+  resetLuffyShop,
+  sayLuffyDialogue,
+} from "./luffy_shop.js";
 
 const LUFFY_TYPE_ID = "kiem:luffy";
 const LUFFY_ID_PROP = "kiem:luffy_id";
@@ -1261,8 +1667,14 @@ const RANGED_DAMAGE = 4; // Sát thương tương đương Skeleton (Normal)
 const RANGED_COOLDOWN_TICKS = 30; // 1,5 giây
 const COMBAT_CHECK_INTERVAL_TICKS = 10;
 
+// Thông số chào hỏi Giai đoạn 3A (chỉ chạy 20 tick khi Luffy tồn tại và Thân thiện)
+const GREET_CHECK_INTERVAL_TICKS = 20;
+const GREET_RADIUS = 5;
+const GREET_COOLDOWN_TICKS = 60 * 20;
+
 // Lưu vị trí ngay trước khi thực thể bị gỡ để phân biệt chunk unload và bị xóa thật
 const pendingRemovalInfo = new Map();
+const lastGreetTickByPlayer = new Map();
 
 // Trạng thái chiến đấu trong bộ nhớ (chỉ chạy vòng lặp 10 tick khi Thù địch)
 let combatState = {
@@ -1275,6 +1687,7 @@ let combatState = {
 };
 let cautiousTimeoutId = undefined;
 let combatIntervalId = undefined;
+let greetIntervalId = undefined;
 
 function saveLuffyState(entity) {
   world.setDynamicProperty(LUFFY_ID_PROP, entity.id);
@@ -1286,6 +1699,8 @@ function clearLuffyState() {
   world.setDynamicProperty(LUFFY_ID_PROP, undefined);
   world.setDynamicProperty(LUFFY_DIM_PROP, undefined);
   world.setDynamicProperty(LUFFY_POS_PROP, undefined);
+  stopGreetLoop();
+  clearLuffyShop();
 }
 
 function findLoadedLuffies() {
@@ -1367,6 +1782,63 @@ function hasWallBetween(dimension, fromPos, toPos) {
   }
 }
 
+function isLuffyFriendly(luffyId) {
+  if (combatState.luffyId === luffyId && combatState.state !== "friendly") {
+    return false;
+  }
+  return true;
+}
+
+function stopGreetLoop() {
+  if (greetIntervalId !== undefined) {
+    system.clearRun(greetIntervalId);
+    greetIntervalId = undefined;
+  }
+}
+
+function startGreetLoop() {
+  if (greetIntervalId !== undefined) return;
+
+  greetIntervalId = system.runInterval(() => {
+    if (combatState.state !== "friendly") {
+      stopGreetLoop();
+      return;
+    }
+
+    const savedId = world.getDynamicProperty(LUFFY_ID_PROP);
+    const luffy = getSafeEntity(savedId) ?? findLoadedLuffies()[0];
+    if (!luffy) {
+      stopGreetLoop();
+      return;
+    }
+
+    const luffyHealth = luffy.getComponent(EntityComponentTypes.Health);
+    if (!luffyHealth || luffyHealth.currentValue <= 0) {
+      stopGreetLoop();
+      return;
+    }
+
+    const now = system.currentTick;
+    for (const player of world.getAllPlayers()) {
+      if (!player || !player.isValid) continue;
+      if (player.dimension.id !== luffy.dimension.id) continue;
+
+      const dist = Math.hypot(
+        player.location.x - luffy.location.x,
+        player.location.y - luffy.location.y,
+        player.location.z - luffy.location.z
+      );
+      if (dist > GREET_RADIUS) continue;
+
+      const lastGreet = lastGreetTickByPlayer.get(player.id);
+      if (lastGreet === undefined || now - lastGreet >= GREET_COOLDOWN_TICKS) {
+        lastGreetTickByPlayer.set(player.id, now);
+        sayLuffyDialogue(player, "meet");
+      }
+    }
+  }, GREET_CHECK_INTERVAL_TICKS);
+}
+
 function stopCombatTimers() {
   if (cautiousTimeoutId !== undefined) {
     system.clearRun(cautiousTimeoutId);
@@ -1394,6 +1866,9 @@ function resetToFriendly(luffy) {
     } catch {
       // Bỏ qua nếu thực thể không còn hợp lệ
     }
+    startGreetLoop();
+  } else {
+    stopGreetLoop();
   }
 }
 
@@ -1480,12 +1955,16 @@ function reconcileLuffyOnReady() {
   if (loadedLuffies.length > 0) {
     const keeper = loadedLuffies.find((e) => e.id === savedId) ?? loadedLuffies[0];
     saveLuffyState(keeper);
+    ensureLuffyShop();
 
     if (combatState.luffyId !== keeper.id || combatState.state !== "hostile") {
       try {
         keeper.triggerEvent("luffy:become_friendly");
       } catch {
         // Bỏ qua
+      }
+      if (combatState.state === "friendly") {
+        startGreetLoop();
       }
     }
 
@@ -1548,6 +2027,10 @@ world.afterEvents.entitySpawn.subscribe((event) => {
   }
 
   saveLuffyState(entity);
+  resetLuffyShop();
+  if (combatState.state === "friendly") {
+    startGreetLoop();
+  }
 });
 
 // Đồng bộ khi chunk chứa Luffy được tải lại
@@ -1559,11 +2042,15 @@ world.afterEvents.entityLoad.subscribe((event) => {
 
   if (typeof savedId !== "string" || savedId === entity.id) {
     saveLuffyState(entity);
+    ensureLuffyShop();
     if (combatState.luffyId !== entity.id || combatState.state !== "hostile") {
       try {
         entity.triggerEvent("luffy:become_friendly");
       } catch {
         // Bỏ qua
+      }
+      if (combatState.state === "friendly") {
+        startGreetLoop();
       }
     }
     return;
@@ -1581,6 +2068,10 @@ world.afterEvents.entityLoad.subscribe((event) => {
 
   if (isSavedChunkLoaded()) {
     saveLuffyState(entity);
+    ensureLuffyShop();
+    if (combatState.state === "friendly") {
+      startGreetLoop();
+    }
   } else {
     try {
       entity.remove();
@@ -1588,6 +2079,20 @@ world.afterEvents.entityLoad.subscribe((event) => {
       // Bỏ qua
     }
   }
+});
+
+// Mở cửa hàng khi người chơi tương tác với Luffy ở trạng thái Thân thiện
+world.afterEvents.playerInteractWithEntity.subscribe((event) => {
+  const { player, target } = event;
+  if (!(player instanceof Player) || !player.isValid) return;
+  if (!target || !target.isValid || target.typeId !== LUFFY_TYPE_ID) return;
+
+  const luffyHealth = target.getComponent(EntityComponentTypes.Health);
+  if (!luffyHealth || luffyHealth.currentValue <= 0) return;
+
+  if (!isLuffyFriendly(target.id)) return;
+
+  openLuffyShop(player, target, () => isLuffyFriendly(target.id));
 });
 
 // Xử lý 3 thái độ chiến đấu khi Luffy bị người chơi đánh
@@ -1618,6 +2123,14 @@ world.afterEvents.entityHurt.subscribe((event) => {
     combatState.targetPlayerId = attacker.id;
     combatState.lastHitTick = now;
 
+    stopGreetLoop();
+    try {
+      hurtEntity.triggerEvent("luffy:become_cautious");
+    } catch {
+      // Bỏ qua
+    }
+    sayLuffyDialogue(attacker, "attackedFirst");
+
     cautiousTimeoutId = system.runTimeout(() => {
       cautiousTimeoutId = undefined;
       if (combatState.state === "cautious" && combatState.luffyId === hurtEntity.id) {
@@ -1638,6 +2151,7 @@ world.afterEvents.entityHurt.subscribe((event) => {
     combatState.lastHitTick = now;
     combatState.nextRangedTick = now + 10;
 
+    stopGreetLoop();
     try {
       hurtEntity.triggerEvent("luffy:become_hostile");
     } catch {
@@ -1672,6 +2186,7 @@ world.afterEvents.entityDie.subscribe((event) => {
     const remaining = findLoadedLuffies().filter((e) => e.id !== deadEntity.id);
     if (remaining.length > 0) {
       saveLuffyState(remaining[0]);
+      resetLuffyShop();
     } else {
       clearLuffyState();
     }
@@ -1680,6 +2195,7 @@ world.afterEvents.entityDie.subscribe((event) => {
 
 // Dừng thù địch ngay khi người chơi mục tiêu thoát game
 world.afterEvents.playerLeave.subscribe((event) => {
+  lastGreetTickByPlayer.delete(event.playerId);
   if (event.playerId === combatState.targetPlayerId) {
     resetToFriendly(getSafeEntity(combatState.luffyId));
   }
@@ -1705,6 +2221,8 @@ world.afterEvents.entityRemove.subscribe((event) => {
   pendingRemovalInfo.delete(removedId);
 
   if (!info && event.typeId !== LUFFY_TYPE_ID) return;
+
+  stopGreetLoop();
 
   if (combatState.luffyId === removedId) {
     stopCombatTimers();
@@ -1734,6 +2252,7 @@ world.afterEvents.entityRemove.subscribe((event) => {
       const remaining = findLoadedLuffies();
       if (remaining.length > 0) {
         saveLuffyState(remaining[0]);
+        resetLuffyShop();
       } else {
         clearLuffyState();
       }
@@ -1811,6 +2330,9 @@ world.afterEvents.entityRemove.subscribe((event) => {
     },
     "florentino": {
       "textures": "textures/items/florentino"
+    },
+    "do_la": {
+      "textures": "textures/items/do_la"
     }
   }
 }
@@ -1872,12 +2394,14 @@ world.afterEvents.entityRemove.subscribe((event) => {
     path: 'RP/texts/en_US.lang',
     content: `entity.kiem:luffy.name=Luffy
 item.spawn_egg.entity.kiem:luffy.name=Luffy Spawn Egg
+action.interact.luffy_shop=Open Shop
 `,
   },
   {
     path: 'RP/texts/vi_VN.lang',
     content: `entity.kiem:luffy.name=Luffy
 item.spawn_egg.entity.kiem:luffy.name=Trứng gọi Luffy
+action.interact.luffy_shop=Mở cửa hàng
 `,
   },
 ];

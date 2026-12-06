@@ -1,5 +1,5 @@
 export interface SwordSpriteSpec {
-  id: 'kiem_lua' | 'kiem_bang' | 'katana' | 'yoru';
+  id: 'kiem_lua' | 'kiem_bang' | 'katana' | 'yoru' | 'florentino';
   label: string;
   texturePath: string;
   pixels: string[];
@@ -136,6 +136,38 @@ export const SWORD_SPRITES: SwordSpriteSpec[] = [
       l: '#FEF08A',
       e: '#10B981',
       h: '#27272A',
+    },
+  },
+  {
+    id: 'florentino',
+    label: 'Florentino',
+    texturePath: 'RP/textures/items/florentino.png',
+    pixels: [
+      '.............prr',
+      '............rpwr',
+      '...........rpwpr',
+      '..........rpwpr.',
+      '.........rpwpr..',
+      '........rpwpr...',
+      '.......rpwpr....',
+      '......rpwpr.....',
+      '..yg.rpwpr......',
+      '..ygypppr.......',
+      '...ygydr........',
+      '...hygyg........',
+      '..hgh.yg........',
+      '.hgy............',
+      '.gh.............',
+      '................',
+    ],
+    palette: {
+      d: '#881337',
+      r: '#E11D48',
+      p: '#FB7185',
+      w: '#FFE4E6',
+      g: '#CA8A04',
+      y: '#FACC15',
+      h: '#4C0519',
     },
   },
 ];

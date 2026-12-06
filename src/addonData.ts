@@ -234,6 +234,52 @@ export const TEXT_FILES: AddonTextFile[] = [
 `,
   },
   {
+    path: 'BP/items/florentino.json',
+    content: `{
+  "format_version": "1.21.0",
+  "minecraft:item": {
+    "description": {
+      "identifier": "kiem:florentino",
+      "menu_category": {
+        "category": "equipment",
+        "group": "itemGroup.name.sword"
+      }
+    },
+    "components": {
+      "minecraft:icon": {
+        "textures": {
+          "default": "florentino"
+        }
+      },
+      "minecraft:display_name": {
+        "value": "Thanh Kiếm Florentino"
+      },
+      "minecraft:max_stack_size": 1,
+      "minecraft:hand_equipped": true,
+      "minecraft:damage": 5,
+      "minecraft:durability": {
+        "max_durability": 1100
+      },
+      "minecraft:enchantable": {
+        "value": 10,
+        "slot": "sword"
+      },
+      "minecraft:repairable": {
+        "repair_items": [
+          {
+            "items": [
+              "kiem:florentino"
+            ],
+            "repair_amount": "context.other->q.remaining_durability + 0.05 * context.other->q.max_durability"
+          }
+        ]
+      }
+    }
+  }
+}
+`,
+  },
+  {
     path: 'BP/recipes/kiem_lua_recipe.json',
     content: `{
   "format_version": "1.20.10",
@@ -346,6 +392,35 @@ export const TEXT_FILES: AddonTextFile[] = [
     ],
     "result": {
       "item": "kiem:yoru"
+    }
+  }
+}
+`,
+  },
+  {
+    path: 'BP/recipes/florentino_recipe.json',
+    content: `{
+  "format_version": "1.20.10",
+  "minecraft:recipe_shaped": {
+    "description": {
+      "identifier": "kiem:florentino_recipe"
+    },
+    "tags": ["crafting_table"],
+    "pattern": [
+      "I  ",
+      " D ",
+      " SI"
+    ],
+    "key": {
+      "I": { "item": "minecraft:iron_ingot" },
+      "D": { "item": "minecraft:diamond" },
+      "S": { "item": "minecraft:stick" }
+    },
+    "unlock": [
+      { "item": "minecraft:diamond" }
+    ],
+    "result": {
+      "item": "kiem:florentino"
     }
   }
 }
@@ -962,6 +1037,9 @@ system.runInterval(() => {
     },
     "yoru": {
       "textures": "textures/items/yoru"
+    },
+    "florentino": {
+      "textures": "textures/items/florentino"
     }
   }
 }

@@ -31,6 +31,7 @@ export default function App() {
     kiem_bang: null,
     katana: null,
     yoru: null,
+    florentino: null,
   });
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadDone, setDownloadDone] = useState(false);
@@ -61,6 +62,7 @@ export default function App() {
           kiem_bang: prev.kiem_bang ?? next.kiem_bang ?? new Uint8Array(0),
           katana: prev.katana ?? next.katana ?? new Uint8Array(0),
           yoru: prev.yoru ?? next.yoru ?? new Uint8Array(0),
+          florentino: prev.florentino ?? next.florentino ?? new Uint8Array(0),
         }));
       }
     }
@@ -240,12 +242,12 @@ export default function App() {
             Tạo Add-on KiemDauTien.mcaddon
           </h1>
           <p className="mt-1.5 text-sm text-[#94A3B8]">
-            Minecraft Bedrock · Kiếm Lửa, Kiếm Băng, Katana & Hắc Kiếm Yoru (BP + RP)
+            Minecraft Bedrock · Kiếm Lửa, Kiếm Băng, Katana, Hắc Kiếm Yoru & Thanh Kiếm Florentino (BP + RP)
           </p>
         </header>
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
-          {/* Cột trái: Ảnh 4 thanh kiếm 16x16 */}
+          {/* Cột trái: Ảnh 5 thanh kiếm 16x16 */}
           <section className="rounded-2xl border border-[#232834] bg-[#161922] p-5 sm:p-6 lg:col-span-5">
             <h2 className="text-lg font-semibold text-white">Ảnh kiếm</h2>
             <p className="mt-1 font-mono text-xs text-[#94A3B8] break-all">
@@ -386,6 +388,23 @@ export default function App() {
                   Đã tải xong. Hãy kiểm tra thư mục Download.
                 </p>
               )}
+            </section>
+
+            <section className="rounded-2xl border border-[#232834] bg-[#161922] p-5 sm:p-6">
+              <h2 className="text-lg font-semibold text-white">
+                Hướng dẫn kiểm tra trên điện thoại
+              </h2>
+              <ol className="mt-3 space-y-2 text-sm leading-relaxed text-[#CBD5E1] list-decimal list-inside">
+                <li>
+                  Tải <span className="font-mono text-white">KiemDauTien.mcaddon</span>, chạm mở bằng Minecraft Bedrock (Android) và bật cả Behavior Pack + Resource Pack.
+                </li>
+                <li>
+                  Mở Bàn chế tạo để thử công thức 3×3 của <span className="font-semibold text-white">Thanh Kiếm Florentino</span> (Hàng 1: Sắt ô trái; Hàng 2: Kim cương ô giữa; Hàng 3: Que ô giữa, Sắt ô phải) hoặc dùng lệnh <span className="font-mono text-white">/give @s kiem:florentino</span>.
+                </li>
+                <li>
+                  Kiểm tra tên hiển thị <span className="font-semibold text-white">Thanh Kiếm Florentino</span>, hình kiếm hoa đỏ/hồng 16×16, sát thương 5, độ bền 1100, phù phép và ghép sửa trên đe.
+                </li>
+              </ol>
             </section>
           </div>
         </div>

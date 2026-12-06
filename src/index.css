@@ -1,0 +1,29 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  body {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  code, pre, .font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+}
+
+.pixelated {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.alpha-checkerboard {
+  background-color: #12151C;
+  background-image:
+    linear-gradient(45deg, #1B202B 25%, transparent 25%),
+    linear-gradient(-45deg, #1B202B 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #1B202B 75%),
+    linear-gradient(-45deg, transparent 75%, #1B202B 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+

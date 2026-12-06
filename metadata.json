@@ -1,0 +1,6 @@
+{
+  "name": "KiemDauTien.mcaddon",
+  "description": "Tạo và tải về add-on Kiếm Lửa (KiemDauTien.mcaddon) cho Minecraft Bedrock.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

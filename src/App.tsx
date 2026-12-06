@@ -7,10 +7,11 @@ import JSZip from 'jszip';
 import { CheckCircle2, Download, AlertTriangle, Upload } from 'lucide-react';
 import { ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  SWORD_SPRITES,
+  SwordSpriteSpec,
   TEXT_FILES,
-  TEXTURE_PATH,
   canvasToPngBytes,
-  drawDefaultSwordOnCanvas,
+  drawSwordSpriteOnCanvas,
 } from './addonData';
 
 interface CheckedFile {
@@ -18,42 +19,116 @@ interface CheckedFile {
   bytes: number;
 }
 
+type TextureMap = Record<SwordSpriteSpec['id'], Uint8Array | null>;
+
 export default function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [pngBytes, setPngBytes] = useState<Uint8Array | null>(null);
+  const [selectedId, setSelectedId] = useState<SwordSpriteSpec['id']>('kiem_lua');
+  const [textures, setTextures] = useState<TextureMap>({
+    kiem_lua: null,
+    kiem_bang: null,
+    katana: null,
+    yoru: null,
+  });
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadDone, setDownloadDone] = useState(false);
 
+  const selectedSprite = useMemo(
+    () => SWORD_SPRITES.find((s) => s.id === selectedId) ?? SWORD_SPRITES[0],
+    [selectedId]
+  );
+
+  // Tạo PNG 16x16 cho cả 4 thanh kiếm khi khởi tạo
+  useEffect(() => {
+    let cancelled = false;
+
+    async function initAllSprites() {
+      const next: Partial<TextureMap> = {};
+      for (const sprite of SWORD_SPRITES) {
+        const offscreen = document.createElement('canvas');
+        drawSwordSpriteOnCanvas(offscreen, sprite);
+        try {
+          next[sprite.id] = await canvasToPngBytes(offscreen);
+        } catch {
+          next[sprite.id] = new Uint8Array(0);
+        }
+      }
+      if (!cancelled) {
+        setTextures((prev) => ({
+          kiem_lua: prev.kiem_lua ?? next.kiem_lua ?? new Uint8Array(0),
+          kiem_bang: prev.kiem_bang ?? next.kiem_bang ?? new Uint8Array(0),
+          katana: prev.katana ?? next.katana ?? new Uint8Array(0),
+          yoru: prev.yoru ?? next.yoru ?? new Uint8Array(0),
+        }));
+      }
+    }
+
+    initAllSprites();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Vẽ lại canvas xem trước khi đổi kiếm hoặc sau khi thay ảnh
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    drawDefaultSwordOnCanvas(canvas);
-    canvasToPngBytes(canvas)
-      .then((bytes) => setPngBytes(bytes))
-      .catch(() => setPngBytes(new Uint8Array(0)));
-  }, []);
+    const bytes = textures[selectedSprite.id];
+
+    if (!bytes) {
+      drawSwordSpriteOnCanvas(canvas, selectedSprite);
+      return;
+    }
+
+    if (bytes.byteLength === 0) {
+      canvas.width = 16;
+      canvas.height = 16;
+      canvas.getContext('2d')?.clearRect(0, 0, 16, 16);
+      return;
+    }
+
+    const blob = new Blob([bytes.buffer as ArrayBuffer], { type: 'image/png' });
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      canvas.width = 16;
+      canvas.height = 16;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.clearRect(0, 0, 16, 16);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(img, 0, 0, 16, 16);
+      }
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+    };
+    img.src = url;
+  }, [selectedSprite, textures]);
 
   const checkedFiles: CheckedFile[] = useMemo(() => {
     const encoder = new TextEncoder();
-    const jsonEntries = TEXT_FILES.map((file) => ({
+    const textEntries = TEXT_FILES.map((file) => ({
       path: file.path,
       bytes: encoder.encode(file.content).length,
     }));
 
-    return [
-      ...jsonEntries,
-      {
-        path: TEXTURE_PATH,
-        bytes: pngBytes ? pngBytes.byteLength : 0,
-      },
-    ];
-  }, [pngBytes]);
+    const textureEntries = SWORD_SPRITES.map((sprite) => ({
+      path: sprite.texturePath,
+      bytes: textures[sprite.id]?.byteLength ?? 0,
+    }));
+
+    return [...textEntries, ...textureEntries];
+  }, [textures]);
 
   const hasEmptyFile = useMemo(
-    () => pngBytes === null || checkedFiles.some((file) => file.bytes === 0),
-    [checkedFiles, pngBytes]
+    () =>
+      SWORD_SPRITES.some((s) => textures[s.id] === null) ||
+      checkedFiles.some((file) => file.bytes === 0),
+    [checkedFiles, textures]
   );
 
   const handleSelectImageClick = () => {
@@ -68,12 +143,10 @@ export default function App() {
     setDownloadDone(false);
 
     if (file.size === 0) {
-      const canvas = canvasRef.current;
-      if (canvas) {
-        const ctx = canvas.getContext('2d');
-        ctx?.clearRect(0, 0, 16, 16);
-      }
-      setPngBytes(new Uint8Array(0));
+      setTextures((prev) => ({
+        ...prev,
+        [selectedSprite.id]: new Uint8Array(0),
+      }));
       return;
     }
 
@@ -86,9 +159,7 @@ export default function App() {
         image.src = objectUrl;
       });
 
-      const canvas = canvasRef.current;
-      if (!canvas) return;
-
+      const canvas = document.createElement('canvas');
       canvas.width = 16;
       canvas.height = 16;
       const ctx = canvas.getContext('2d');
@@ -98,26 +169,30 @@ export default function App() {
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(img, 0, 0, 16, 16);
 
+      let nextBytes: Uint8Array;
       if (
         img.width === 16 &&
         img.height === 16 &&
         (file.type === 'image/png' || file.name.toLowerCase().endsWith('.png'))
       ) {
-        const rawBytes = new Uint8Array(await file.arrayBuffer());
-        setPngBytes(rawBytes);
+        nextBytes = new Uint8Array(await file.arrayBuffer());
       } else {
-        const convertedBytes = await canvasToPngBytes(canvas);
-        setPngBytes(convertedBytes);
+        nextBytes = await canvasToPngBytes(canvas);
       }
+
+      setTextures((prev) => ({
+        ...prev,
+        [selectedSprite.id]: nextBytes,
+      }));
     } catch {
-      // Keep current texture if invalid image was chosen
+      // Giữ nguyên ảnh hiện tại nếu file chọn không hợp lệ
     } finally {
       URL.revokeObjectURL(objectUrl);
     }
   };
 
   const handleDownloadAddon = async () => {
-    if (isDownloading || hasEmptyFile || !pngBytes) return;
+    if (isDownloading || hasEmptyFile) return;
 
     setIsDownloading(true);
     try {
@@ -126,7 +201,12 @@ export default function App() {
       for (const file of TEXT_FILES) {
         zip.file(file.path, file.content);
       }
-      zip.file(TEXTURE_PATH, pngBytes);
+      for (const sprite of SWORD_SPRITES) {
+        const bytes = textures[sprite.id];
+        if (bytes) {
+          zip.file(sprite.texturePath, bytes);
+        }
+      }
 
       const blob = await zip.generateAsync({
         type: 'blob',
@@ -160,17 +240,37 @@ export default function App() {
             Tạo Add-on KiemDauTien.mcaddon
           </h1>
           <p className="mt-1.5 text-sm text-[#94A3B8]">
-            Minecraft Bedrock · Kiếm Lửa (BP + RP)
+            Minecraft Bedrock · Kiếm Lửa, Kiếm Băng, Katana & Hắc Kiếm Yoru (BP + RP)
           </p>
         </header>
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
-          {/* Cột trái: Ảnh kiếm 16x16 */}
+          {/* Cột trái: Ảnh 4 thanh kiếm 16x16 */}
           <section className="rounded-2xl border border-[#232834] bg-[#161922] p-5 sm:p-6 lg:col-span-5">
             <h2 className="text-lg font-semibold text-white">Ảnh kiếm</h2>
             <p className="mt-1 font-mono text-xs text-[#94A3B8] break-all">
-              {TEXTURE_PATH} · 16×16 px
+              {selectedSprite.texturePath} · 16×16 px
             </p>
+
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              {SWORD_SPRITES.map((sprite) => {
+                const isSelected = sprite.id === selectedSprite.id;
+                return (
+                  <button
+                    key={sprite.id}
+                    type="button"
+                    onClick={() => setSelectedId(sprite.id)}
+                    className={`min-h-[44px] rounded-xl border px-3 py-2 text-sm font-semibold transition-colors whitespace-nowrap truncate ${
+                      isSelected
+                        ? 'border-orange-500/70 bg-[#252B3B] text-white'
+                        : 'border-[#262C3A] bg-[#11141B] text-[#94A3B8] hover:text-white'
+                    }`}
+                  >
+                    {sprite.label}
+                  </button>
+                );
+              })}
+            </div>
 
             <div className="mt-5 flex justify-center">
               <div className="alpha-checkerboard flex h-40 w-40 items-center justify-center rounded-2xl border border-[#2C3344] p-3">
@@ -178,7 +278,7 @@ export default function App() {
                   ref={canvasRef}
                   width={16}
                   height={16}
-                  aria-label="Ảnh kiếm lửa 16x16 pixel"
+                  aria-label={`Ảnh ${selectedSprite.label} 16x16 pixel`}
                   className="pixelated h-32 w-32"
                 />
               </div>
@@ -209,13 +309,13 @@ export default function App() {
                 Kiểm tra tệp trước khi tải
               </h2>
 
-              <ul className="mt-4 divide-y divide-[#232834] rounded-xl border border-[#232834] bg-[#11141B]">
+              <ul className="mt-4 max-h-[380px] divide-y divide-[#232834] overflow-y-auto rounded-xl border border-[#232834] bg-[#11141B]">
                 {checkedFiles.map((file) => {
                   const isEmpty = file.bytes === 0;
                   return (
                     <li
                       key={file.path}
-                      className={`flex items-center justify-between gap-3 px-4 py-3.5 ${
+                      className={`flex items-center justify-between gap-3 px-4 py-3 ${
                         isEmpty
                           ? 'bg-red-950/60 text-red-200'
                           : 'text-[#E2E8F0]'

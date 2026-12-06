@@ -704,16 +704,16 @@ export default function App() {
                   Tải <span className="font-mono text-white">KiemDauTien.mcaddon</span>, mở bằng Minecraft Bedrock (Android), bật cả Behavior Pack + Resource Pack và bật <span className="font-semibold text-white">Beta APIs</span>.
                 </li>
                 <li>
-                  Lấy Đô la để thử bằng lệnh <span className="font-mono text-white">/give @s kiem:do_la 64</span> (hoặc nhiều hơn) và gọi Luffy bằng Trứng gọi Luffy. Đứng gần trong 5 ô xem Luffy chào hỏi (tối đa 1 lần mỗi 60 giây).
+                  Gọi Luffy bằng Trứng gọi Luffy và chạm nút <span className="font-semibold text-white">Nói chuyện</span> khi Luffy Thân thiện → hệ thống giao ngẫu nhiên 1 nhiệm vụ (<span className="font-semibold text-white">Thu thập</span> hoặc <span className="font-semibold text-white">Săn quái</span>) kèm độ hiếm và phần thưởng Đô la ($).
                 </li>
                 <li>
-                  Chạm nút tương tác <span className="font-semibold text-white">Mở cửa hàng</span> vào Luffy khi đang Thân thiện → kiểm tra đúng 6 món có giá $, số Đô la hiện có. Đóng mở lại hoặc thoát thế giới vào lại vẫn giữ đúng 6 món đó.
+                  Với nhiệm vụ Thu thập: thử xác nhận khi chưa đủ đồ (phải báo thiếu và không trừ đồ), rồi kiếm đủ đồ và xác nhận lại để bị trừ đúng số lượng và nhận Đô la. Với nhiệm vụ Săn quái: hạ đúng loại quái để thấy tiến độ tăng dần, rồi quay lại xác nhận nhận thưởng.
                 </li>
                 <li>
-                  Thử mua món khi đủ tiền (nhận đồ + mất tiền + món chuyển sang <span className="font-semibold text-white">Hết hàng</span>), khi thiếu tiền (từ chối + không mất tiền), khi túi đầy (báo lỗi + không mất tiền), và đánh Luffy 1 cái để kiểm tra trạng thái Cảnh giác không mở được cửa hàng.
+                  Thử thoát thế giới rồi vào lại giữa lúc đang làm dở nhiệm vụ hoặc đang có Đô la → tiến độ, số nhiệm vụ đã xong và số dư Đô la vẫn giữ nguyên.
                 </li>
                 <li>
-                  Hạ Luffy và gọi Luffy mới → cửa hàng làm mới lại 6 món ngẫu nhiên theo trọng số.
+                  Hoàn thành đủ <span className="font-semibold text-white">5 nhiệm vụ bất kỳ</span> với cùng Luffy đó → lần nói chuyện tiếp theo tự động mở Cửa Hàng Luffy (gồm 6 món theo trọng số và giao dịch bằng số Đô la đã kiếm được).
                 </li>
               </ol>
             </section>

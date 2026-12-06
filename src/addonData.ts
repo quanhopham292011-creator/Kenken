@@ -1636,6 +1636,535 @@ export async function openLuffyShop(player, luffy, isFriendlyFn) {
 `,
   },
   {
+    path: 'BP/scripts/luffy_quest.js',
+    content: `import { EntityComponentTypes, ItemStack, Player, system, world } from "@minecraft/server";
+import { ActionFormData } from "@minecraft/server-ui";
+import { DOLLAR_ITEM_ID, openLuffyShop } from "./luffy_shop.js";
+
+// =========================================================================
+// CẤU HÌNH NHIỆM VỤ CỦA LUFFY (CHỈ CẦN SỬA TẠI ĐÂY)
+// =========================================================================
+export const QUEST_UNLOCK_SHOP_COUNT = 5;
+const PLAYER_QUEST_PROP = "kiem:luffy_quests";
+const LUFFY_WORLD_ID_PROP = "kiem:luffy_id";
+const RECENT_ATTACK_EXPIRE_TICKS = 10 * 20;
+
+export const RARITY_CONFIG = {
+  common: { key: "common", label: "Thường", weight: 55, minReward: 3, maxReward: 8 },
+  rare: { key: "rare", label: "Hiếm", weight: 30, minReward: 10, maxReward: 25 },
+  very_rare: { key: "very_rare", label: "Rất hiếm", weight: 12, minReward: 34, maxReward: 68 },
+  ultra_rare: { key: "ultra_rare", label: "Cực hiếm", weight: 3, minReward: 113, maxReward: 160 },
+};
+
+// Chỉ sử dụng các ID vật phẩm & quái vật thực sự tồn tại trong Minecraft Bedrock vanilla
+export const QUEST_POOL = [
+  // Thường (3 - 8$)
+  { id: "c_cobble", type: "collect", rarity: "common", targetId: "minecraft:cobblestone", targetName: "Đá cuội", targetAmount: 24 },
+  { id: "c_oak_log", type: "collect", rarity: "common", targetId: "minecraft:oak_log", targetName: "Gỗ sồi", targetAmount: 12 },
+  { id: "c_coal", type: "collect", rarity: "common", targetId: "minecraft:coal", targetName: "Than", targetAmount: 10 },
+  { id: "c_apple", type: "collect", rarity: "common", targetId: "minecraft:apple", targetName: "Táo", targetAmount: 4 },
+  { id: "c_beef", type: "collect", rarity: "common", targetId: "minecraft:cooked_beef", targetName: "Thịt bò nướng", targetAmount: 6 },
+  { id: "h_zombie", type: "hunt", rarity: "common", targetId: "minecraft:zombie", targetName: "Thây ma (Zombie)", targetAmount: 5 },
+  { id: "h_skeleton", type: "hunt", rarity: "common", targetId: "minecraft:skeleton", targetName: "Bộ xương (Skeleton)", targetAmount: 5 },
+  { id: "h_spider", type: "hunt", rarity: "common", targetId: "minecraft:spider", targetName: "Nhện", targetAmount: 5 },
+
+  // Hiếm (10 - 25$)
+  { id: "c_iron", type: "collect", rarity: "rare", targetId: "minecraft:iron_ingot", targetName: "Thỏi sắt", targetAmount: 8 },
+  { id: "c_gold", type: "collect", rarity: "rare", targetId: "minecraft:gold_ingot", targetName: "Thỏi vàng", targetAmount: 6 },
+  { id: "c_lapis", type: "collect", rarity: "rare", targetId: "minecraft:lapis_lazuli", targetName: "Ngọc lưu ly", targetAmount: 10 },
+  { id: "c_pearl", type: "collect", rarity: "rare", targetId: "minecraft:ender_pearl", targetName: "Ngọc Ender", targetAmount: 3 },
+  { id: "h_creeper", type: "hunt", rarity: "rare", targetId: "minecraft:creeper", targetName: "Creeper", targetAmount: 4 },
+  { id: "h_enderman", type: "hunt", rarity: "rare", targetId: "minecraft:enderman", targetName: "Enderman", targetAmount: 3 },
+  { id: "h_witch", type: "hunt", rarity: "rare", targetId: "minecraft:witch", targetName: "Phù thủy (Witch)", targetAmount: 2 },
+
+  // Rất hiếm (34 - 68$)
+  { id: "c_diamond", type: "collect", rarity: "very_rare", targetId: "minecraft:diamond", targetName: "Kim cương", targetAmount: 3 },
+  { id: "c_emerald", type: "collect", rarity: "very_rare", targetId: "minecraft:emerald", targetName: "Ngọc lục bảo", targetAmount: 4 },
+  { id: "c_blaze_rod", type: "collect", rarity: "very_rare", targetId: "minecraft:blaze_rod", targetName: "Que quỷ lửa", targetAmount: 4 },
+  { id: "h_blaze", type: "hunt", rarity: "very_rare", targetId: "minecraft:blaze", targetName: "Quỷ lửa (Blaze)", targetAmount: 5 },
+  { id: "h_wither_skel", type: "hunt", rarity: "very_rare", targetId: "minecraft:wither_skeleton", targetName: "Bộ xương Wither", targetAmount: 4 },
+  { id: "h_ghast", type: "hunt", rarity: "very_rare", targetId: "minecraft:ghast", targetName: "Ma địa ngục (Ghast)", targetAmount: 2 },
+
+  // Cực hiếm (>= 113$)
+  { id: "c_diamond_block", type: "collect", rarity: "ultra_rare", targetId: "minecraft:diamond_block", targetName: "Khối kim cương", targetAmount: 1 },
+  { id: "c_debris", type: "collect", rarity: "ultra_rare", targetId: "minecraft:ancient_debris", targetName: "Mảnh vỡ cổ đại", targetAmount: 2 },
+  { id: "c_nether_star", type: "collect", rarity: "ultra_rare", targetId: "minecraft:nether_star", targetName: "Ngôi sao Nether", targetAmount: 1 },
+  { id: "h_ravager", type: "hunt", rarity: "ultra_rare", targetId: "minecraft:ravager", targetName: "Quái thú Ravager", targetAmount: 2 },
+  { id: "h_elder_guardian", type: "hunt", rarity: "ultra_rare", targetId: "minecraft:elder_guardian", targetName: "Vệ binh cổ đại", targetAmount: 1 },
+];
+
+const activeQuestPlayers = new Set();
+const recentMobAttackers = new Map();
+
+function randomInt(min, max) {
+  return min + Math.floor(Math.random() * (max - min + 1));
+}
+
+function isEntityAliveInWorld(entityId) {
+  if (typeof entityId !== "string" || entityId.length === 0) return false;
+  try {
+    const ent = world.getEntity(entityId);
+    return Boolean(ent && ent.isValid);
+  } catch {
+    return false;
+  }
+}
+
+function readPlayerQuestStore(player) {
+  const raw = player.getDynamicProperty(PLAYER_QUEST_PROP);
+  if (typeof raw === "string" && raw.length > 0) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && parsed.byLuffy && typeof parsed.byLuffy === "object") {
+        return parsed;
+      }
+    } catch {
+      // Dữ liệu hỏng sẽ tạo mới sạch
+    }
+  }
+  return { byLuffy: {} };
+}
+
+function savePlayerQuestStore(player, store) {
+  const activeWorldLuffyId = world.getDynamicProperty(LUFFY_WORLD_ID_PROP);
+  const pruned = {};
+  for (const [id, rec] of Object.entries(store.byLuffy)) {
+    if (!rec || typeof rec !== "object") continue;
+    if (id === activeWorldLuffyId || isEntityAliveInWorld(id)) {
+      pruned[id] = rec;
+    }
+  }
+  player.setDynamicProperty(PLAYER_QUEST_PROP, JSON.stringify({ byLuffy: pruned }));
+}
+
+function getOrCreatePairRecord(player, luffyId) {
+  const store = readPlayerQuestStore(player);
+  let record = store.byLuffy[luffyId];
+  if (!record || typeof record !== "object") {
+    record = {
+      luffyId,
+      playerId: player.id,
+      completedCount: 0,
+      shopUnlocked: false,
+      activeQuest: null,
+    };
+    store.byLuffy[luffyId] = record;
+    savePlayerQuestStore(player, store);
+  }
+  record.luffyId = luffyId;
+  record.playerId = player.id;
+  record.completedCount = Math.max(0, Math.floor(Number(record.completedCount) || 0));
+  record.shopUnlocked = Boolean(record.shopUnlocked || record.completedCount >= QUEST_UNLOCK_SHOP_COUNT);
+  return { store, record };
+}
+
+function rollWeightedRarityKey() {
+  const entries = Object.values(RARITY_CONFIG);
+  let totalWeight = 0;
+  for (const r of entries) {
+    totalWeight += Math.max(0, Number(r.weight) || 0);
+  }
+  let roll = Math.random() * totalWeight;
+  for (const r of entries) {
+    roll -= Math.max(0, Number(r.weight) || 0);
+    if (roll <= 0) return r.key;
+  }
+  return "common";
+}
+
+function createRandomQuest() {
+  const rarityKey = rollWeightedRarityKey();
+  const candidates = QUEST_POOL.filter((q) => q.rarity === rarityKey);
+  const pool = candidates.length > 0 ? candidates : QUEST_POOL;
+  const tpl = pool[Math.floor(Math.random() * pool.length)];
+  const rarityInfo = RARITY_CONFIG[tpl.rarity] ?? RARITY_CONFIG.common;
+  const reward = randomInt(rarityInfo.minReward, rarityInfo.maxReward);
+
+  return {
+    id: tpl.id + "_" + system.currentTick,
+    type: tpl.type,
+    targetId: tpl.targetId,
+    targetName: tpl.targetName,
+    targetAmount: tpl.targetAmount,
+    progress: 0,
+    rarity: rarityInfo.key,
+    rarityLabel: rarityInfo.label,
+    reward,
+    status: "active",
+    rewardClaimed: false,
+  };
+}
+
+function countItemsInContainer(container, itemId) {
+  let total = 0;
+  for (let i = 0; i < container.size; i++) {
+    const item = container.getItem(i);
+    if (item && item.typeId === itemId) {
+      total += item.amount;
+    }
+  }
+  return total;
+}
+
+function canFitDollarReward(container, dollarReward, deductItemId, deductAmount) {
+  let remainingToDeduct = deductAmount;
+  let freeSlots = 0;
+  let partialDollarSpace = 0;
+
+  for (let i = 0; i < container.size; i++) {
+    const slotItem = container.getItem(i);
+    if (!slotItem) {
+      freeSlots += 1;
+      continue;
+    }
+
+    if (deductItemId && remainingToDeduct > 0 && slotItem.typeId === deductItemId) {
+      if (slotItem.amount <= remainingToDeduct) {
+        freeSlots += 1;
+        remainingToDeduct -= slotItem.amount;
+      } else {
+        remainingToDeduct = 0;
+      }
+      continue;
+    }
+
+    if (slotItem.typeId === DOLLAR_ITEM_ID && slotItem.amount < 64) {
+      partialDollarSpace += 64 - slotItem.amount;
+    }
+  }
+
+  return partialDollarSpace + freeSlots * 64 >= dollarReward;
+}
+
+function deductItemsFromContainer(container, itemId, amount) {
+  let remaining = amount;
+  for (let i = 0; i < container.size && remaining > 0; i++) {
+    const item = container.getItem(i);
+    if (!item || item.typeId !== itemId) continue;
+
+    if (item.amount <= remaining) {
+      remaining -= item.amount;
+      container.getSlot(i).setItem(undefined);
+    } else {
+      item.amount -= remaining;
+      remaining = 0;
+      container.getSlot(i).setItem(item);
+    }
+  }
+  return remaining === 0;
+}
+
+function grantDollars(container, amount, player) {
+  let remaining = amount;
+  let dropped = 0;
+  while (remaining > 0) {
+    const batch = Math.min(64, remaining);
+    remaining -= batch;
+    const leftover = container.addItem(new ItemStack(DOLLAR_ITEM_ID, batch));
+    if (leftover) {
+      dropped += leftover.amount;
+      try {
+        player.dimension.spawnItem(leftover, player.location);
+      } catch {
+        // Bỏ qua nếu không thể thả vật phẩm
+      }
+    }
+  }
+  return dropped;
+}
+
+function formatQuestBody(record, liveProgress, justAssigned) {
+  const q = record.activeQuest;
+  const typeLabel = q.type === "collect" ? "Thu thập vật phẩm" : "Săn quái vật";
+  const progressText =
+    q.type === "collect"
+      ? liveProgress + "/" + q.targetAmount + " (hiện có trong túi)"
+      : liveProgress + "/" + q.targetAmount + " đã hạ";
+
+  const lines = [];
+  if (justAssigned) {
+    lines.push("Luffy giao cho bạn một nhiệm vụ mới!");
+  } else {
+    lines.push("Bạn đang làm nhiệm vụ cho Luffy này.");
+  }
+  lines.push("Tiến độ mở Cửa hàng: " + record.completedCount + "/" + QUEST_UNLOCK_SHOP_COUNT + " nhiệm vụ");
+  lines.push("");
+  lines.push("Loại: " + typeLabel);
+  lines.push("Mục tiêu: " + q.targetName + " x" + q.targetAmount);
+  lines.push("Tiến độ: " + progressText);
+  lines.push("Độ hiếm: " + q.rarityLabel);
+  lines.push("Phần thưởng: " + q.reward + "$ (Đô la)");
+  return lines.join("\\n");
+}
+
+function resolveKillerPlayer(damageSource) {
+  const direct = damageSource?.damagingEntity;
+  if (direct instanceof Player && direct.isValid) {
+    return direct;
+  }
+
+  const projectile = damageSource?.damagingProjectile;
+  if (projectile && projectile.isValid) {
+    try {
+      const projComp = projectile.getComponent("minecraft:projectile");
+      const owner = projComp?.owner;
+      if (owner instanceof Player && owner.isValid) {
+        return owner;
+      }
+    } catch {
+      // Bỏ qua nếu không đọc được chủ thể đạn
+    }
+  }
+  return undefined;
+}
+
+// Theo dõi nguồn sát thương gần nhất để đếm đúng cả khi quái chết vì cháy (Kiếm Lửa) hoặc đòn đánh kỹ năng
+world.afterEvents.entityHurt.subscribe((event) => {
+  const { hurtEntity, damageSource } = event;
+  if (!hurtEntity || !hurtEntity.isValid || hurtEntity instanceof Player) return;
+
+  const attacker = resolveKillerPlayer(damageSource);
+  if (!attacker) return;
+
+  recentMobAttackers.set(hurtEntity.id, {
+    playerId: attacker.id,
+    tick: system.currentTick,
+  });
+});
+
+world.afterEvents.entityDie.subscribe((event) => {
+  const { deadEntity, damageSource } = event;
+  if (!deadEntity || deadEntity instanceof Player) return;
+
+  const mobId = deadEntity.id;
+  const mobType = deadEntity.typeId;
+  const recent = recentMobAttackers.get(mobId);
+  recentMobAttackers.delete(mobId);
+
+  let killer = resolveKillerPlayer(damageSource);
+  if (!killer && recent && system.currentTick - recent.tick <= RECENT_ATTACK_EXPIRE_TICKS) {
+    try {
+      const candidate = world.getEntity(recent.playerId);
+      if (candidate instanceof Player && candidate.isValid) {
+        killer = candidate;
+      }
+    } catch {
+      killer = undefined;
+    }
+  }
+
+  if (!killer) return;
+
+  const store = readPlayerQuestStore(killer);
+  const activeWorldLuffyId = world.getDynamicProperty(LUFFY_WORLD_ID_PROP);
+  let changed = false;
+
+  for (const [luffyId, record] of Object.entries(store.byLuffy)) {
+    if (!record || record.shopUnlocked || record.completedCount >= QUEST_UNLOCK_SHOP_COUNT) continue;
+    const q = record.activeQuest;
+    if (!q || q.status !== "active" || q.rewardClaimed) continue;
+    if (q.type !== "hunt" || q.targetId !== mobType) continue;
+    if (luffyId !== activeWorldLuffyId && !isEntityAliveInWorld(luffyId)) continue;
+
+    if (q.progress < q.targetAmount) {
+      q.progress = Math.min(q.targetAmount, (Number(q.progress) || 0) + 1);
+      changed = true;
+
+      try {
+        if (q.progress >= q.targetAmount) {
+          killer.sendMessage(
+            "[Luffy] Đã hạ đủ " + q.targetAmount + "/" + q.targetAmount + " " + q.targetName + "! Quay lại gặp Luffy để nhận " + q.reward + "$."
+          );
+        } else {
+          killer.sendMessage(
+            "[Nhiệm vụ Luffy] Hạ " + q.targetName + ": " + q.progress + "/" + q.targetAmount
+          );
+        }
+      } catch {
+        // Bỏ qua nếu không gửi được chat
+      }
+    }
+  }
+
+  if (changed) {
+    savePlayerQuestStore(killer, store);
+  }
+});
+
+world.afterEvents.playerLeave.subscribe((event) => {
+  activeQuestPlayers.delete(event.playerId);
+});
+
+export async function handleLuffyInteraction(player, luffy, isFriendlyFn) {
+  if (!player || !player.isValid) return;
+  if (!luffy || !luffy.isValid || !isFriendlyFn()) return;
+
+  const { record: initialRecord } = getOrCreatePairRecord(player, luffy.id);
+
+  // Đủ mốc 5 nhiệm vụ bất kỳ -> chuyển sang cơ chế Cửa hàng trao đổi hiện có
+  if (initialRecord.shopUnlocked || initialRecord.completedCount >= QUEST_UNLOCK_SHOP_COUNT) {
+    await openLuffyShop(player, luffy, isFriendlyFn);
+    return;
+  }
+
+  if (activeQuestPlayers.has(player.id)) return;
+  activeQuestPlayers.add(player.id);
+
+  try {
+    const invContainer = player.getComponent(EntityComponentTypes.Inventory)?.container;
+    if (!invContainer) return;
+
+    const { store, record } = getOrCreatePairRecord(player, luffy.id);
+    let justAssigned = false;
+
+    if (!record.activeQuest) {
+      record.activeQuest = createRandomQuest();
+      savePlayerQuestStore(player, store);
+      justAssigned = true;
+    }
+
+    const q = record.activeQuest;
+    const liveProgress =
+      q.type === "collect"
+        ? countItemsInContainer(invContainer, q.targetId)
+        : Math.min(q.targetAmount, Number(q.progress) || 0);
+
+    const form = new ActionFormData()
+      .title("Nhiệm Vụ Của Luffy")
+      .body(formatQuestBody(record, liveProgress, justAssigned));
+
+    if (justAssigned) {
+      form.button("Bắt đầu làm nhiệm vụ");
+      await form.show(player);
+      return;
+    }
+
+    form.button("Xác nhận hoàn thành & Nhận thưởng");
+    form.button("Đóng");
+
+    const response = await form.show(player);
+    if (response.canceled || response.selection !== 0) return;
+
+    // Kiểm tra lại trạng thái Luffy và dữ liệu nhiệm vụ để chống nhận thưởng 2 lần hoặc lỗi trạng thái
+    if (!player.isValid || !luffy.isValid || !isFriendlyFn()) {
+      player.sendMessage("[Luffy] Bây giờ không thể xác nhận nhiệm vụ!");
+      return;
+    }
+
+    const { store: latestStore, record: latestRecord } = getOrCreatePairRecord(player, luffy.id);
+    const activeQuest = latestRecord.activeQuest;
+
+    if (
+      latestRecord.shopUnlocked ||
+      latestRecord.completedCount >= QUEST_UNLOCK_SHOP_COUNT ||
+      !activeQuest ||
+      activeQuest.status !== "active" ||
+      activeQuest.rewardClaimed
+    ) {
+      player.sendMessage("[Luffy] Nhiệm vụ này đã được xử lý trước đó rồi!");
+      return;
+    }
+
+    const latestContainer = player.getComponent(EntityComponentTypes.Inventory)?.container;
+    if (!latestContainer) return;
+
+    if (activeQuest.type === "collect") {
+      const currentCount = countItemsInContainer(latestContainer, activeQuest.targetId);
+      if (currentCount < activeQuest.targetAmount) {
+        const missing = activeQuest.targetAmount - currentCount;
+        player.sendMessage(
+          "[Luffy] Chưa đủ " +
+            activeQuest.targetName +
+            "! Hiện có " +
+            currentCount +
+            "/" +
+            activeQuest.targetAmount +
+            " (còn thiếu " +
+            missing +
+            ")."
+        );
+        return;
+      }
+
+      if (!canFitDollarReward(latestContainer, activeQuest.reward, activeQuest.targetId, activeQuest.targetAmount)) {
+        player.sendMessage(
+          "[Luffy] Túi đồ quá đầy để nhận " + activeQuest.reward + "$! Hãy dọn trống túi rồi quay lại xác nhận."
+        );
+        return;
+      }
+
+      const deducted = deductItemsFromContainer(
+        latestContainer,
+        activeQuest.targetId,
+        activeQuest.targetAmount
+      );
+      if (!deducted) {
+        player.sendMessage("[Luffy] Không thể trừ đủ vật phẩm nhiệm vụ một cách an toàn.");
+        return;
+      }
+    } else {
+      const killsDone = Number(activeQuest.progress) || 0;
+      if (killsDone < activeQuest.targetAmount) {
+        const remainingKills = activeQuest.targetAmount - killsDone;
+        player.sendMessage(
+          "[Luffy] Chưa săn đủ " +
+            activeQuest.targetName +
+            "! Tiến độ: " +
+            killsDone +
+            "/" +
+            activeQuest.targetAmount +
+            " (còn " +
+            remainingKills +
+            ")."
+        );
+        return;
+      }
+
+      if (!canFitDollarReward(latestContainer, activeQuest.reward, undefined, 0)) {
+        player.sendMessage(
+          "[Luffy] Túi đồ quá đầy để nhận " + activeQuest.reward + "$! Hãy dọn trống túi rồi quay lại nhận thưởng."
+        );
+        return;
+      }
+    }
+
+    // Khóa chống nhận thưởng lặp trước khi cộng tiền và lưu ngay lập tức
+    activeQuest.rewardClaimed = true;
+    activeQuest.status = "completed";
+
+    const dropped = grantDollars(latestContainer, activeQuest.reward, player);
+
+    latestRecord.completedCount += 1;
+    latestRecord.shopUnlocked = latestRecord.completedCount >= QUEST_UNLOCK_SHOP_COUNT;
+    latestRecord.activeQuest = null;
+    savePlayerQuestStore(player, latestStore);
+
+    player.sendMessage(
+      "[Luffy] Shishishi! Hoàn thành nhiệm vụ (" +
+        latestRecord.completedCount +
+        "/" +
+        QUEST_UNLOCK_SHOP_COUNT +
+        ")! Nhận +" +
+        activeQuest.reward +
+        "$ Đô la."
+    );
+    if (dropped > 0) {
+      player.sendMessage("[Luffy] Một phần Đô la (" + dropped + "$) đã được thả xuống chân bạn do túi vừa đầy.");
+    }
+    if (latestRecord.shopUnlocked) {
+      player.sendMessage(
+        "[Luffy] Tuyệt vời! Cậu đã hoàn thành đủ " +
+          QUEST_UNLOCK_SHOP_COUNT +
+          " nhiệm vụ rồi! Từ giờ nói chuyện với tớ để mở Cửa Hàng nhé!"
+      );
+    }
+  } finally {
+    activeQuestPlayers.delete(player.id);
+  }
+}
+`,
+  },
+  {
     path: 'BP/scripts/luffy.js',
     content: `import {
   EntityComponentTypes,
@@ -1647,10 +2176,10 @@ export async function openLuffyShop(player, luffy, isFriendlyFn) {
 import {
   clearLuffyShop,
   ensureLuffyShop,
-  openLuffyShop,
   resetLuffyShop,
   sayLuffyDialogue,
 } from "./luffy_shop.js";
+import { handleLuffyInteraction } from "./luffy_quest.js";
 
 const LUFFY_TYPE_ID = "kiem:luffy";
 const LUFFY_ID_PROP = "kiem:luffy_id";
@@ -2081,7 +2610,7 @@ world.afterEvents.entityLoad.subscribe((event) => {
   }
 });
 
-// Mở cửa hàng khi người chơi tương tác với Luffy ở trạng thái Thân thiện
+// Mở luồng nhiệm vụ (hoặc cửa hàng sau khi hoàn thành 5 nhiệm vụ) khi tương tác với Luffy ở trạng thái Thân thiện
 world.afterEvents.playerInteractWithEntity.subscribe((event) => {
   const { player, target } = event;
   if (!(player instanceof Player) || !player.isValid) return;
@@ -2092,7 +2621,7 @@ world.afterEvents.playerInteractWithEntity.subscribe((event) => {
 
   if (!isLuffyFriendly(target.id)) return;
 
-  openLuffyShop(player, target, () => isLuffyFriendly(target.id));
+  handleLuffyInteraction(player, target, () => isLuffyFriendly(target.id));
 });
 
 // Xử lý 3 thái độ chiến đấu khi Luffy bị người chơi đánh
@@ -2394,14 +2923,14 @@ world.afterEvents.entityRemove.subscribe((event) => {
     path: 'RP/texts/en_US.lang',
     content: `entity.kiem:luffy.name=Luffy
 item.spawn_egg.entity.kiem:luffy.name=Luffy Spawn Egg
-action.interact.luffy_shop=Open Shop
+action.interact.luffy_shop=Talk
 `,
   },
   {
     path: 'RP/texts/vi_VN.lang',
     content: `entity.kiem:luffy.name=Luffy
 item.spawn_egg.entity.kiem:luffy.name=Trứng gọi Luffy
-action.interact.luffy_shop=Mở cửa hàng
+action.interact.luffy_shop=Nói chuyện
 `,
   },
 ];

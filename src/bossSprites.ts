@@ -1,4 +1,5 @@
 export const BOSS_XANH_TEXTURE_PATH = 'RP/textures/entity/boss_xanh.png';
+export const BOSS_XANH_SPAWN_EGG_TEXTURE_PATH = 'RP/textures/items/boss_xanh_spawn_egg.png';
 export const CASTLE_MARKER_TEXTURE_PATH = 'RP/textures/entity/castle_marker.png';
 
 function fillRect(
@@ -43,10 +44,8 @@ export function drawBossXanhOnCanvas(canvas: HTMLCanvasElement): void {
   const armorLight = '#3B82F6';
   const armorTrim = '#93C5FD';
   const steelDark = '#1E293B';
-  const steelLight = '#E2E8F0';
   const goldDark = '#A16207';
   const goldLight = '#FACC15';
-  const rubyRed = '#DC2626';
 
   // 1. Chest [20, 15, 10] @ [0, 0] -> 60x25
   fillRect(ctx, 0, 0, 60, 25, armorBlue);
@@ -108,28 +107,34 @@ export function drawBossXanhOnCanvas(canvas: HTMLCanvasElement): void {
   // 9. Saber Grip [2, 2, 7] @ [52, 49] -> 18x9
   fillRect(ctx, 52, 49, 18, 9, goldDark);
   fillRect(ctx, 59, 56, 2, 2, goldLight);
-  fillRect(ctx, 54, 56, 4, 2, rubyRed);
+  fillRect(ctx, 54, 56, 4, 2, '#1D4ED8');
 
   // 10. Saber Crossguard [4, 6, 2] @ [52, 60] -> 12x8
   fillRect(ctx, 52, 60, 12, 8, goldLight);
-  fillRect(ctx, 55, 63, 2, 2, rubyRed);
+  fillRect(ctx, 52, 60, 12, 2, goldDark);
+  fillRect(ctx, 55, 63, 2, 2, '#38BDF8');
 
-  // 11. Saber Blade Main [1, 3, 11] @ [72, 49] -> 24x14
-  fillRect(ctx, 72, 49, 24, 14, steelLight);
-  fillRect(ctx, 72, 59, 24, 4, steelDark);
-  fillRect(ctx, 73, 61, 10, 1, rubyRed);
+  // 11. Saber Blade Main [2, 3, 11] @ [72, 49] -> 26x14 (blue blade + bright cyan edge)
+  fillRect(ctx, 72, 49, 26, 14, '#1D4ED8'); // Spine & base royal blue
+  fillRect(ctx, 83, 49, 2, 11, '#2563EB');  // Top spine
+  fillRect(ctx, 85, 49, 2, 11, '#7DD3FC');  // Bottom cutting edge
+  fillRect(ctx, 72, 60, 26, 1, '#2563EB');  // Upper side faces
+  fillRect(ctx, 72, 61, 26, 1, '#3B82F6');  // Middle blue blade body
+  fillRect(ctx, 72, 62, 26, 1, '#7DD3FC');  // Lower cutting edge
 
-  // 12. Saber Blade Tip [1, 3, 7] @ [98, 49] -> 16x10
-  fillRect(ctx, 98, 49, 16, 10, steelLight);
-  fillRect(ctx, 98, 56, 16, 3, '#FFFFFF');
-  fillRect(ctx, 99, 57, 6, 1, rubyRed);
+  // 12. Saber Blade Tip [2, 3, 7] @ [99, 49] -> 18x10 (blue curved tip + cyan edge)
+  fillRect(ctx, 99, 49, 18, 10, '#1D4ED8');
+  fillRect(ctx, 106, 49, 2, 7, '#2563EB');
+  fillRect(ctx, 108, 49, 2, 7, '#BAE6FD');
+  fillRect(ctx, 99, 56, 18, 1, '#3B82F6');
+  fillRect(ctx, 99, 57, 18, 1, '#60A5FA');
+  fillRect(ctx, 99, 58, 18, 1, '#BAE6FD');
 
-  // Glowing cyan eyes + core runes (alpha = 254 for entity_emissive_alpha)
+  // Glowing cyan eyes + core runes + glowing blue Saber edge (alpha = 254 for entity_emissive_alpha)
   const imgData = ctx.getImageData(0, 0, size, size);
   const { data } = imgData;
   const glowCyan: [number, number, number] = [56, 189, 248];
   const glowBright: [number, number, number] = [186, 230, 253];
-  const glowRed: [number, number, number] = [248, 113, 113];
 
   // Visor eyes on Front Head (x=12..13 and 16..17, y=41)
   setGlowPixel(data, size, 12, 41, glowBright);
@@ -154,11 +159,69 @@ export function drawBossXanhOnCanvas(canvas: HTMLCanvasElement): void {
     setGlowPixel(data, size, vx, vy, glowCyan);
   }
 
-  // Ruby glow on Saber crossguard
-  setGlowPixel(data, size, 55, 63, glowRed);
-  setGlowPixel(data, size, 56, 63, glowRed);
+  // Sapphire glow on Saber crossguard & blue-cyan edge glow on Saber blade
+  setGlowPixel(data, size, 55, 63, glowBright);
+  setGlowPixel(data, size, 56, 63, glowCyan);
+  for (let sx = 72; sx < 98; sx++) {
+    setGlowPixel(data, size, sx, 62, glowCyan);
+  }
+  for (let sx = 99; sx < 117; sx++) {
+    setGlowPixel(data, size, sx, 58, glowBright);
+  }
 
   ctx.putImageData(imgData, 0, 0);
+}
+
+export function drawBossXanhSpawnEggOnCanvas(canvas: HTMLCanvasElement): void {
+  const size = 16;
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  ctx.clearRect(0, 0, size, size);
+
+  // Minecraft 16x16 spawn egg grid:
+  // '.' transparent, 'o' dark outline, 'd' dark emerald shadow,
+  // 'm' emerald mid, 'l' bright emerald, 's' glowing cyan/mint spots, 'h' highlight
+  const rows = [
+    '................',
+    '......oooo......',
+    '.....ohllmo.....',
+    '....ohlmssmo....',
+    '....ollmssmo....',
+    '...olllmmmmdo...',
+    '...omssmmmmmo...',
+    '..oomssmlmmmdo..',
+    '..ommllmmssmmo..',
+    '..ommmmmdssmmo..',
+    '..omssmmdddddo..',
+    '..odssmmdddddo..',
+    '...oddddddddo...',
+    '....oddddddo....',
+    '.....oooooo.....',
+    '................',
+  ];
+
+  const palette: Record<string, string> = {
+    o: '#064E3B',
+    d: '#047857',
+    m: '#059669',
+    l: '#10B981',
+    s: '#38BDF8',
+    h: '#A7F3D0',
+  };
+
+  for (let y = 0; y < size; y++) {
+    const row = rows[y];
+    for (let x = 0; x < size; x++) {
+      const ch = row[x];
+      const color = palette[ch];
+      if (!color) continue;
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y, 1, 1);
+    }
+  }
 }
 
 export function drawTransparentMarkerOnCanvas(canvas: HTMLCanvasElement): void {

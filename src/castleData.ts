@@ -293,7 +293,14 @@ export const CASTLE_BP_RP_FILES: AddonTextFileLike[] = [
               "origin": [-16.5, 11, -3],
               "size": [6, 20, 6],
               "uv": [0, 49]
-            },
+            }
+          ]
+        },
+        {
+          "name": "saber",
+          "parent": "rightArm",
+          "pivot": [-13.5, 12.5, -5],
+          "cubes": [
             {
               "origin": [-14.5, 11.5, -6],
               "size": [2, 2, 7],
@@ -305,14 +312,14 @@ export const CASTLE_BP_RP_FILES: AddonTextFileLike[] = [
               "uv": [52, 60]
             },
             {
-              "origin": [-14, 11.5, -19],
-              "size": [1, 3, 11],
+              "origin": [-14.5, 11.5, -19],
+              "size": [2, 3, 11],
               "uv": [72, 49]
             },
             {
-              "origin": [-14, 13, -25],
-              "size": [1, 3, 7],
-              "uv": [98, 49]
+              "origin": [-14.5, 13, -25],
+              "size": [2, 3, 7],
+              "uv": [99, 49]
             }
           ]
         },
@@ -401,7 +408,7 @@ export const CASTLE_BP_RP_FILES: AddonTextFileLike[] = [
         "body": {
           "rotation": [
             0,
-            "math.sin(query.attack_time * 180.0) * 18.0",
+            "math.sin(query.attack_time * 180.0) * 20.0",
             0
           ]
         },
@@ -414,8 +421,15 @@ export const CASTLE_BP_RP_FILES: AddonTextFileLike[] = [
         },
         "rightArm": {
           "rotation": [
-            "-math.sin(query.attack_time * 180.0) * 105.0",
-            "-math.sin(query.attack_time * 180.0) * 20.0",
+            "-math.sin(query.attack_time * 180.0) * 125.0",
+            "-math.sin(query.attack_time * 180.0) * 24.0",
+            "math.sin(query.attack_time * 180.0) * 10.0"
+          ]
+        },
+        "saber": {
+          "rotation": [
+            "-math.sin(query.attack_time * 180.0) * 25.0",
+            0,
             0
           ]
         }
@@ -442,8 +456,7 @@ export const CASTLE_BP_RP_FILES: AddonTextFileLike[] = [
         "default": "geometry.boss_xanh"
       },
       "spawn_egg": {
-        "base_color": "#1E40AF",
-        "overlay_color": "#38BDF8"
+        "texture": "boss_xanh_spawn_egg"
       },
       "scripts": {
         "scale": "1.5",
@@ -501,7 +514,14 @@ export const CASTLE_BP_RP_FILES: AddonTextFileLike[] = [
   },
   {
     path: 'BP/scripts/castle.js',
-    content: `import { BlockVolume, Player, system, world } from "@minecraft/server";
+    content: `import {
+  BlockVolume,
+  EntityComponentTypes,
+  EntityDamageCause,
+  Player,
+  system,
+  world,
+} from "@minecraft/server";
 
 const OVERWORLD_ID = "minecraft:overworld";
 const DIMENSIONS = ["minecraft:overworld", "minecraft:nether", "minecraft:the_end"];
@@ -536,9 +556,21 @@ let buildIntervalId = undefined;
 let exploreScanIntervalId = undefined;
 
 // =========================================================================
-// 1. QUẢN LÝ BOSS XANH (TỐI ĐA 1 BOSS TRONG THẾ GIỚI, CHỊU ĐƯỢC CHUNK CHƯA TẢI)
+// 1. QUẢN LÝ BOSS XANH (TỐI ĐA 1 BOSS TRONG THẾ GIỚI, KHÔNG KHÓA BỞI PROP CŨ)
 // =========================================================================
+function isBossAlive(ent) {
+  if (!ent || !ent.isValid || ent.typeId !== BOSS_TYPE_ID) return false;
+  try {
+    const health = ent.getComponent(EntityComponentTypes.Health);
+    if (health && health.currentValue <= 0) return false;
+  } catch {
+    // Bỏ qua nếu không đọc được thành phần máu
+  }
+  return true;
+}
+
 function saveBossState(entity) {
+  if (!isBossAlive(entity)) return;
   world.setDynamicProperty(BOSS_ID_PROP, entity.id);
   world.setDynamicProperty(BOSS_DIM_PROP, entity.dimension.id);
   world.setDynamicProperty(BOSS_POS_PROP, entity.location);
@@ -554,7 +586,7 @@ function getSafeBoss(id) {
   if (typeof id !== "string" || id.length === 0) return undefined;
   try {
     const ent = world.getEntity(id);
-    if (ent && ent.isValid && ent.typeId === BOSS_TYPE_ID) {
+    if (isBossAlive(ent)) {
       return ent;
     }
   } catch {
@@ -570,7 +602,7 @@ function findLoadedBosses() {
       const dim = world.getDimension(dimId);
       const found = dim.getEntities({ type: BOSS_TYPE_ID });
       for (const e of found) {
-        if (e && e.isValid) list.push(e);
+        if (isBossAlive(e)) list.push(e);
       }
     } catch {
       // Bỏ qua nếu chiều chưa sẵn sàng
@@ -596,19 +628,54 @@ function isBossChunkLoaded() {
   }
 }
 
-export function hasActiveBossXanh() {
-  if (findLoadedBosses().length > 0) return true;
+function formatDimensionName(dimId) {
+  if (dimId === "minecraft:overworld") return "Overworld";
+  if (dimId === "minecraft:nether") return "Nether";
+  if (dimId === "minecraft:the_end") return "The End";
+  return dimId || "không rõ";
+}
 
+function formatBossLocationText(boss) {
+  const x = Math.floor(boss.location.x);
+  const y = Math.floor(boss.location.y);
+  const z = Math.floor(boss.location.z);
+  const dimName = formatDimensionName(boss.dimension?.id);
+  return \`(\${x}, \${y}, \${z}) ở \${dimName}\`;
+}
+
+function getConfirmedActiveBoss(excludeId) {
+  const loaded = findLoadedBosses().filter((e) => e.id !== excludeId);
   const savedId = world.getDynamicProperty(BOSS_ID_PROP);
-  if (typeof savedId !== "string" || savedId.length === 0) {
-    return false;
+
+  if (loaded.length > 0) {
+    const preferred =
+      typeof savedId === "string" && savedId !== excludeId
+        ? loaded.find((e) => e.id === savedId) ?? loaded[0]
+        : loaded[0];
+    if (!excludeId) {
+      saveBossState(preferred);
+    }
+    return preferred;
   }
 
-  if (getSafeBoss(savedId)) return true;
-  if (!isBossChunkLoaded()) return true;
+  if (typeof savedId === "string" && savedId.length > 0 && savedId !== excludeId) {
+    const savedEntity = getSafeBoss(savedId);
+    if (savedEntity) {
+      if (!excludeId) {
+        saveBossState(savedEntity);
+      }
+      return savedEntity;
+    }
+    if (isBossChunkLoaded()) {
+      clearBossState();
+    }
+  }
 
-  clearBossState();
-  return false;
+  return undefined;
+}
+
+export function hasActiveBossXanh() {
+  return Boolean(getConfirmedActiveBoss());
 }
 
 function notifyNearLocation(dimension, pos, message) {
@@ -679,30 +746,21 @@ world.afterEvents.entitySpawn.subscribe((event) => {
     return;
   }
 
-  const loadedOthers = findLoadedBosses().filter((e) => e.id !== entity.id);
-  const savedId = world.getDynamicProperty(BOSS_ID_PROP);
-  let alreadyExists = loadedOthers.length > 0;
-
-  if (!alreadyExists && typeof savedId === "string" && savedId !== entity.id) {
-    const savedEntity = getSafeBoss(savedId);
-    if (savedEntity) {
-      alreadyExists = true;
-    } else if (!isBossChunkLoaded()) {
-      alreadyExists = true;
-    } else {
-      clearBossState();
-    }
-  }
-
-  if (alreadyExists) {
+  const existingBoss = getConfirmedActiveBoss(entity.id);
+  if (existingBoss) {
     const dim = entity.dimension;
     const loc = { x: entity.location.x, y: entity.location.y, z: entity.location.z };
+    const existingInfo = formatBossLocationText(existingBoss);
     try {
       entity.remove();
     } catch {
       // Bỏ qua
     }
-    notifyNearLocation(dim, loc, "Boss Xanh đã tồn tại trong thế giới! Chỉ có thể tồn tại tối đa 1 Boss Xanh.");
+    notifyNearLocation(
+      dim,
+      loc,
+      \`Boss Xanh đã tồn tại tại \${existingInfo}! Chỉ có thể tồn tại tối đa 1 Boss Xanh.\`
+    );
     return;
   }
 
@@ -711,16 +769,24 @@ world.afterEvents.entitySpawn.subscribe((event) => {
 
 world.afterEvents.entityLoad.subscribe((event) => {
   const { entity } = event;
-  if (!entity || !entity.isValid || entity.typeId !== BOSS_TYPE_ID) return;
+  if (!isBossAlive(entity)) return;
 
   const savedId = world.getDynamicProperty(BOSS_ID_PROP);
-  if (typeof savedId !== "string" || savedId === entity.id) {
+  if (typeof savedId === "string" && savedId === entity.id) {
     saveBossState(entity);
+    const duplicates = findLoadedBosses().filter((e) => e.id !== entity.id);
+    for (const dup of duplicates) {
+      try {
+        dup.remove();
+      } catch {
+        // Bỏ qua
+      }
+    }
     return;
   }
 
-  const savedEntity = getSafeBoss(savedId);
-  if (savedEntity) {
+  const existingBoss = getConfirmedActiveBoss(entity.id);
+  if (existingBoss) {
     try {
       entity.remove();
     } catch {
@@ -729,21 +795,15 @@ world.afterEvents.entityLoad.subscribe((event) => {
     return;
   }
 
-  if (isBossChunkLoaded()) {
-    saveBossState(entity);
-  } else {
-    try {
-      entity.remove();
-    } catch {
-      // Bỏ qua
-    }
-  }
+  saveBossState(entity);
 });
 
 world.afterEvents.entityDie.subscribe((event) => {
   const { deadEntity } = event;
   if (!deadEntity || deadEntity.typeId !== BOSS_TYPE_ID) return;
 
+  cleanupBossSkillState(deadEntity.id);
+  pendingBossRemovalInfo.delete(deadEntity.id);
   const savedId = world.getDynamicProperty(BOSS_ID_PROP);
   if (savedId === deadEntity.id || typeof savedId !== "string") {
     const remaining = findLoadedBosses().filter((e) => e.id !== deadEntity.id);
@@ -774,6 +834,8 @@ world.afterEvents.entityRemove.subscribe((event) => {
   pendingBossRemovalInfo.delete(removedId);
   if (!info && event.typeId !== BOSS_TYPE_ID) return;
 
+  cleanupBossSkillState(removedId);
+
   system.run(() => {
     if (world.getAllPlayers().length === 0) return;
 
@@ -796,6 +858,345 @@ world.afterEvents.entityRemove.subscribe((event) => {
     }
   });
 });
+
+// =========================================================================
+// 1B. KỸ NĂNG SABER CỦA BOSS XANH: BÁ VƯƠNG KHÍ & ĐỠ ĐÒN (TỰ ĐỘNG, ĐỘC LẬP)
+// =========================================================================
+const BOSS_HAKI_RADIUS = 6;
+const BOSS_HAKI_DAMAGE = 4;
+const BOSS_HAKI_SLOW_TICKS = 30; // 1,5 giây
+const BOSS_HAKI_COOLDOWN_TICKS = 15 * 20; // 15 giây
+
+const BOSS_PARRY_DURATION_TICKS = 30; // 1,5 giây
+const BOSS_PARRY_DAMAGE = 10;
+const BOSS_PARRY_COOLDOWN_TICKS = 20 * 20; // 20 giây
+const BOSS_PARRY_COUNTER_INTERVAL_TICKS = 10;
+const BOSS_SKILL_LOOP_TICKS = 10; // Kiểm tra mỗi 0,5 giây để tối ưu hiệu năng Android
+
+const bossHakiCooldownUntilTick = new Map();
+const bossParryCooldownUntilTick = new Map();
+const bossParryUntilTick = new Map();
+const bossParryCounterCooldownUntilTick = new Map();
+let isBossSkillApplyingDamage = false;
+
+function cleanupBossSkillState(bossId) {
+  if (typeof bossId !== "string" || bossId.length === 0) return;
+  bossHakiCooldownUntilTick.delete(bossId);
+  bossParryCooldownUntilTick.delete(bossId);
+  bossParryUntilTick.delete(bossId);
+  bossParryCounterCooldownUntilTick.delete(bossId);
+}
+
+function isBossAllyOrSelf(boss, other) {
+  if (!other || !other.isValid) return true;
+  if (boss && other.id === boss.id) return true;
+  if (other.typeId === BOSS_TYPE_ID || other.typeId === CASTLE_MARKER_ID) return true;
+  return false;
+}
+
+function isLivingPlayerTarget(entity) {
+  if (!(entity instanceof Player) || !entity.isValid) return false;
+  try {
+    if (typeof entity.getGameMode === "function") {
+      const mode = String(entity.getGameMode()).toLowerCase();
+      if (mode === "spectator") return false;
+    }
+    const health = entity.getComponent(EntityComponentTypes.Health);
+    return Boolean(health && health.currentValue > 0);
+  } catch {
+    return false;
+  }
+}
+
+function showActionBarNearBoss(boss, radius, text) {
+  if (!boss || !boss.isValid) return;
+  try {
+    for (const p of world.getAllPlayers()) {
+      if (!p || !p.isValid) continue;
+      if (p.dimension.id !== boss.dimension.id) continue;
+      const dist = Math.hypot(
+        p.location.x - boss.location.x,
+        p.location.y - boss.location.y,
+        p.location.z - boss.location.z
+      );
+      if (dist <= radius) {
+        try {
+          p.onScreenDisplay.setActionBar(text);
+        } catch {
+          // Bỏ qua
+        }
+      }
+    }
+  } catch {
+    // Bỏ qua
+  }
+}
+
+function castBossHaki(boss) {
+  if (!isBossAlive(boss)) return;
+
+  const now = system.currentTick;
+  const untilTick = bossHakiCooldownUntilTick.get(boss.id) ?? 0;
+  if (now < untilTick) return;
+
+  const dim = boss.dimension;
+  const center = boss.location;
+  const targets = [];
+
+  try {
+    for (const p of world.getAllPlayers()) {
+      if (!isLivingPlayerTarget(p)) continue;
+      if (p.dimension.id !== dim.id) continue;
+      if (isBossAllyOrSelf(boss, p)) continue;
+      const dist = Math.hypot(
+        p.location.x - center.x,
+        p.location.y - center.y,
+        p.location.z - center.z
+      );
+      if (dist <= BOSS_HAKI_RADIUS) {
+        targets.push(p);
+      }
+    }
+  } catch {
+    return;
+  }
+
+  if (targets.length === 0) return;
+
+  // Đặt hồi chiêu riêng 15 giây ngay trước khi tung chiêu -> không kích hoạt liên tục
+  bossHakiCooldownUntilTick.set(boss.id, now + BOSS_HAKI_COOLDOWN_TICKS);
+
+  // Hiệu ứng vòng khí đỏ đen nhẹ cho điện thoại (24 hạt)
+  const hakiRings = [
+    { radius: 3, count: 10 },
+    { radius: BOSS_HAKI_RADIUS, count: 14 },
+  ];
+  for (const r of hakiRings) {
+    for (let i = 0; i < r.count; i++) {
+      const angle = (i / r.count) * Math.PI * 2;
+      const x = center.x + Math.cos(angle) * r.radius;
+      const z = center.z + Math.sin(angle) * r.radius;
+      try {
+        dim.spawnParticle(
+          i % 2 === 0 ? "minecraft:lava_particle" : "minecraft:obsidian_glow_dust_particle",
+          { x, y: center.y + 0.6, z }
+        );
+      } catch {
+        // Bỏ qua nếu ngoài giới hạn
+      }
+    }
+  }
+
+  try {
+    dim.playSound("random.explode", center);
+  } catch {
+    // Bỏ qua
+  }
+
+  showActionBarNearBoss(boss, 12, "Boss Xanh tung Bá Vương Khí!");
+
+  for (const target of targets) {
+    if (!isLivingPlayerTarget(target) || isBossAllyOrSelf(boss, target)) continue;
+
+    const dx = target.location.x - center.x;
+    const dz = target.location.z - center.z;
+    const len = Math.hypot(dx, dz);
+    const ux = len > 0.01 ? dx / len : 1;
+    const uz = len > 0.01 ? dz / len : 0;
+
+    try {
+      target.applyKnockback({ x: ux * 1.6, z: uz * 1.6 }, 0.45);
+    } catch {
+      // Bỏ qua nếu mục tiêu miễn nhiễm đẩy lùi
+    }
+
+    try {
+      target.addEffect("slowness", BOSS_HAKI_SLOW_TICKS, {
+        amplifier: 4,
+        showParticles: true,
+      });
+    } catch {
+      // Bỏ qua nếu mục tiêu miễn nhiễm hiệu ứng
+    }
+
+    isBossSkillApplyingDamage = true;
+    try {
+      target.applyDamage(BOSS_HAKI_DAMAGE, {
+        cause: EntityDamageCause.entityAttack,
+        damagingEntity: boss,
+      });
+    } catch {
+      // Bỏ qua nếu không thể gây sát thương
+    } finally {
+      isBossSkillApplyingDamage = false;
+    }
+  }
+}
+
+function playBossParryStartEffect(boss) {
+  if (!isBossAlive(boss)) return;
+  const dim = boss.dimension;
+  const center = boss.location;
+
+  try {
+    dim.playSound("item.shield.block", center);
+  } catch {
+    // Bỏ qua
+  }
+
+  // Vòng tia phòng thủ nhẹ (8 hạt)
+  for (let i = 0; i < 8; i++) {
+    const angle = (i / 8) * Math.PI * 2;
+    try {
+      dim.spawnParticle("minecraft:blue_flame_particle", {
+        x: center.x + Math.cos(angle) * 1.6,
+        y: center.y + 1.8,
+        z: center.z + Math.sin(angle) * 1.6,
+      });
+    } catch {
+      // Bỏ qua
+    }
+  }
+
+  showActionBarNearBoss(boss, 12, "Boss Xanh kích hoạt Đỡ Đòn (1,5 giây)!");
+}
+
+function applyBossParryCounter(boss, attacker) {
+  if (!isBossAlive(boss)) return;
+  if (!isLivingPlayerTarget(attacker) || isBossAllyOrSelf(boss, attacker)) return;
+  if (boss.dimension.id !== attacker.dimension.id) return;
+
+  const dx = attacker.location.x - boss.location.x;
+  const dz = attacker.location.z - boss.location.z;
+  const len = Math.hypot(dx, dz);
+  const ux = len > 0.01 ? dx / len : 1;
+  const uz = len > 0.01 ? dz / len : 0;
+
+  try {
+    attacker.applyKnockback({ x: ux * 1.8, z: uz * 1.8 }, 0.45);
+  } catch {
+    // Bỏ qua
+  }
+
+  isBossSkillApplyingDamage = true;
+  try {
+    attacker.applyDamage(BOSS_PARRY_DAMAGE, {
+      cause: EntityDamageCause.entityAttack,
+      damagingEntity: boss,
+    });
+  } catch {
+    // Bỏ qua nếu không thể phản sát thương
+  } finally {
+    isBossSkillApplyingDamage = false;
+  }
+
+  try {
+    boss.dimension.playSound("random.anvil_land", boss.location);
+  } catch {
+    // Bỏ qua
+  }
+
+  try {
+    attacker.onScreenDisplay.setActionBar("Boss Xanh Đỡ Đòn! Phản 10 sát thương");
+  } catch {
+    // Bỏ qua
+  }
+}
+
+const hasBossBeforeEntityHurt = Boolean(world.beforeEvents && world.beforeEvents.entityHurt);
+
+if (hasBossBeforeEntityHurt) {
+  world.beforeEvents.entityHurt.subscribe((event) => {
+    if (isBossSkillApplyingDamage) return;
+    const { hurtEntity, damageSource } = event;
+    if (!isBossAlive(hurtEntity)) return;
+    if (!damageSource || damageSource.cause !== EntityDamageCause.entityAttack) return;
+    if (damageSource.damagingProjectile) return;
+
+    const attacker = damageSource.damagingEntity;
+    if (isBossAllyOrSelf(hurtEntity, attacker)) return;
+    if (!isLivingPlayerTarget(attacker)) return;
+
+    const now = system.currentTick;
+    const parryUntil = bossParryUntilTick.get(hurtEntity.id) ?? -1;
+
+    if (now <= parryUntil) {
+      event.cancel = true;
+      const counterReady = bossParryCounterCooldownUntilTick.get(hurtEntity.id) ?? 0;
+      if (now >= counterReady) {
+        bossParryCounterCooldownUntilTick.set(
+          hurtEntity.id,
+          now + BOSS_PARRY_COUNTER_INTERVAL_TICKS
+        );
+        system.run(() => {
+          applyBossParryCounter(hurtEntity, attacker);
+        });
+      }
+      return;
+    }
+
+    const parryCooldownUntil = bossParryCooldownUntilTick.get(hurtEntity.id) ?? 0;
+    if (now >= parryCooldownUntil) {
+      bossParryUntilTick.set(hurtEntity.id, now + BOSS_PARRY_DURATION_TICKS);
+      bossParryCooldownUntilTick.set(hurtEntity.id, now + BOSS_PARRY_COOLDOWN_TICKS);
+      system.run(() => {
+        playBossParryStartEffect(hurtEntity);
+      });
+    }
+  });
+} else {
+  world.afterEvents.entityHurt.subscribe((event) => {
+    if (isBossSkillApplyingDamage) return;
+    const { hurtEntity, damageSource } = event;
+    if (!isBossAlive(hurtEntity)) return;
+    if (!damageSource || damageSource.cause !== EntityDamageCause.entityAttack) return;
+    if (damageSource.damagingProjectile) return;
+
+    const attacker = damageSource.damagingEntity;
+    if (isBossAllyOrSelf(hurtEntity, attacker)) return;
+    if (!isLivingPlayerTarget(attacker)) return;
+
+    const now = system.currentTick;
+    const parryUntil = bossParryUntilTick.get(hurtEntity.id) ?? -1;
+
+    if (now <= parryUntil) {
+      const counterReady = bossParryCounterCooldownUntilTick.get(hurtEntity.id) ?? 0;
+      if (now >= counterReady) {
+        bossParryCounterCooldownUntilTick.set(
+          hurtEntity.id,
+          now + BOSS_PARRY_COUNTER_INTERVAL_TICKS
+        );
+        applyBossParryCounter(hurtEntity, attacker);
+      }
+      return;
+    }
+
+    const parryCooldownUntil = bossParryCooldownUntilTick.get(hurtEntity.id) ?? 0;
+    if (now >= parryCooldownUntil) {
+      bossParryUntilTick.set(hurtEntity.id, now + BOSS_PARRY_DURATION_TICKS);
+      bossParryCooldownUntilTick.set(hurtEntity.id, now + BOSS_PARRY_COOLDOWN_TICKS);
+      try {
+        hurtEntity.addEffect("resistance", BOSS_PARRY_DURATION_TICKS, {
+          amplifier: 255,
+          showParticles: false,
+        });
+      } catch {
+        // Bỏ qua
+      }
+      playBossParryStartEffect(hurtEntity);
+    }
+  });
+}
+
+// Vòng lặp tự động quyết định Bá Vương Khí cho Boss Xanh khi có người chơi trong 6 block
+system.runInterval(() => {
+  const loadedBosses = findLoadedBosses();
+  if (loadedBosses.length === 0) return;
+
+  for (const boss of loadedBosses) {
+    castBossHaki(boss);
+  }
+}, BOSS_SKILL_LOOP_TICKS);
 
 // =========================================================================
 // 2. LƯU TRỮ LÂU ĐÀI & HỆ TỌA ĐỘ XOAY 4 HƯỚNG
@@ -861,7 +1262,7 @@ function localToWorld(cx, baseY, cz, facing, lx, dy, lz) {
 }
 
 function createCastleRecord(cx, baseY, cz, facing) {
-  const p1 = localToWorld(cx, baseY, cz, facing, -2, 1, -7);
+  const p1 = localToWorld(cx, baseY, cz, facing, -2, 0, -7);
   const p2 = localToWorld(cx, baseY, cz, facing, 2, 5, -3);
   const bossWorld = localToWorld(cx, baseY, cz, facing, 0, 1, -7);
 
@@ -1821,6 +2222,30 @@ function checkAltarPatternAtBase(dim, bx, by, bz, axis, zone) {
   return positions;
 }
 
+function getEffectiveSummonZone(castle) {
+  const z = castle.summonZone;
+  const baseMinY = typeof castle.baseY === "number" ? castle.baseY : z.minY;
+  const baseMaxY = typeof castle.baseY === "number" ? castle.baseY + 5 : z.maxY;
+  return {
+    minX: z.minX,
+    maxX: z.maxX,
+    minY: Math.min(z.minY, baseMinY),
+    maxY: Math.max(z.maxY, baseMaxY),
+    minZ: z.minZ,
+    maxZ: z.maxZ,
+  };
+}
+
+function restoreAltarBlocks(dimension, blocks) {
+  for (const p of blocks) {
+    try {
+      dimension.getBlock({ x: p.x, y: p.y, z: p.z })?.setType(p.type);
+    } catch {
+      // Bỏ qua
+    }
+  }
+}
+
 world.afterEvents.playerPlaceBlock.subscribe((event) => {
   const { block, dimension, player } = event;
   if (!block || !dimension || !(player instanceof Player) || !player.isValid) return;
@@ -1835,13 +2260,17 @@ world.afterEvents.playerPlaceBlock.subscribe((event) => {
 
   const castles = readCastles();
   let matchingCastle = undefined;
+  let effectiveZone = undefined;
   for (const c of castles) {
-    if (c.completed && c.summonZone && isPointInZone(bx, by, bz, c.summonZone)) {
+    if (!c.completed || !c.summonZone) continue;
+    const zone = getEffectiveSummonZone(c);
+    if (isPointInZone(bx, by, bz, zone)) {
       matchingCastle = c;
+      effectiveZone = zone;
       break;
     }
   }
-  if (!matchingCastle) return;
+  if (!matchingCastle || !effectiveZone) return;
 
   const baseCandidates =
     placedId === "minecraft:beacon"
@@ -1858,30 +2287,37 @@ world.afterEvents.playerPlaceBlock.subscribe((event) => {
   let matchedBlocks = null;
   for (const base of baseCandidates) {
     matchedBlocks =
-      checkAltarPatternAtBase(dimension, base.x, base.y, base.z, "x", matchingCastle.summonZone) ??
-      checkAltarPatternAtBase(dimension, base.x, base.y, base.z, "z", matchingCastle.summonZone);
+      checkAltarPatternAtBase(dimension, base.x, base.y, base.z, "x", effectiveZone) ??
+      checkAltarPatternAtBase(dimension, base.x, base.y, base.z, "z", effectiveZone);
     if (matchedBlocks) break;
   }
   if (!matchedBlocks) return;
 
-  if (hasActiveBossXanh()) {
-    player.sendMessage("Boss Xanh đã tồn tại trong thế giới! Không thể triệu hồi thêm.");
+  const existingBoss = getConfirmedActiveBoss();
+  if (existingBoss) {
+    player.sendMessage(
+      \`Boss Xanh đã tồn tại tại \${formatBossLocationText(existingBoss)}! Không thể triệu hồi thêm.\`
+    );
     return;
   }
 
+  const spawnLoc = matchingCastle.bossSpawn ?? { x: bx + 0.5, y: by, z: bz + 0.5 };
   for (const p of matchedBlocks) {
     try {
       dimension.getBlock({ x: p.x, y: p.y, z: p.z })?.setType("minecraft:air");
     } catch {
-      // Bỏ qua
+      restoreAltarBlocks(dimension, matchedBlocks);
+      player.sendMessage("Không thể tiêu thụ vật liệu triệu hồi tại vị trí này.");
+      return;
     }
   }
 
-  const spawnLoc = matchingCastle.bossSpawn ?? { x: bx + 0.5, y: by, z: bz + 0.5 };
   isSummoningBossXanh = true;
+  let spawned = false;
   try {
     const boss = dimension.spawnEntity(BOSS_TYPE_ID, spawnLoc);
-    if (boss && boss.isValid) {
+    if (isBossAlive(boss)) {
+      spawned = true;
       saveBossState(boss);
       try {
         dimension.playSound("mob.wither.spawn", spawnLoc);
@@ -1901,11 +2337,22 @@ world.afterEvents.playerPlaceBlock.subscribe((event) => {
         }
       }
       notifyNearLocation(dimension, spawnLoc, "Boss Xanh đã được triệu hồi tại Đại sảnh!");
+    } else {
+      try {
+        boss?.remove();
+      } catch {
+        // Bỏ qua
+      }
     }
   } catch {
-    player.sendMessage("Không thể triệu hồi Boss Xanh tại vị trí này.");
+    spawned = false;
   } finally {
     isSummoningBossXanh = false;
+  }
+
+  if (!spawned) {
+    restoreAltarBlocks(dimension, matchedBlocks);
+    player.sendMessage("Không thể triệu hồi Boss Xanh tại vị trí này.");
   }
 });
 

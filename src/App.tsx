@@ -7,6 +7,7 @@ import JSZip from 'jszip';
 import { CheckCircle2, Download, AlertTriangle, Upload } from 'lucide-react';
 import { ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BOSS_XANH_SPAWN_EGG_TEXTURE_PATH,
   BOSS_XANH_TEXTURE_PATH,
   CASTLE_MARKER_TEXTURE_PATH,
   CU_BLUE_TEXTURE_PATH,
@@ -18,6 +19,7 @@ import {
   TEXT_FILES,
   canvasToPngBytes,
   drawBossXanhOnCanvas,
+  drawBossXanhSpawnEggOnCanvas,
   drawCuBlueOnCanvas,
   drawCuRedOnCanvas,
   drawDollarSpriteOnCanvas,
@@ -46,6 +48,7 @@ export default function App() {
   const cuRedFileInputRef = useRef<HTMLInputElement | null>(null);
   const bossXanhCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const bossXanhFileInputRef = useRef<HTMLInputElement | null>(null);
+  const bossXanhSpawnEggCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const [selectedId, setSelectedId] = useState<SwordSpriteSpec['id']>('kiem_lua');
   const [textures, setTextures] = useState<TextureMap>({
@@ -61,6 +64,7 @@ export default function App() {
   const [cuBlueTexture, setCuBlueTexture] = useState<Uint8Array | null>(null);
   const [cuRedTexture, setCuRedTexture] = useState<Uint8Array | null>(null);
   const [bossXanhTexture, setBossXanhTexture] = useState<Uint8Array | null>(null);
+  const [bossXanhSpawnEggTexture, setBossXanhSpawnEggTexture] = useState<Uint8Array | null>(null);
   const [castleMarkerTexture, setCastleMarkerTexture] = useState<Uint8Array | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadDone, setDownloadDone] = useState(false);
@@ -130,6 +134,15 @@ export default function App() {
         bossXanhBytes = new Uint8Array(0);
       }
 
+      const bossXanhSpawnEggCanvas = document.createElement('canvas');
+      drawBossXanhSpawnEggOnCanvas(bossXanhSpawnEggCanvas);
+      let bossXanhSpawnEggBytes: Uint8Array;
+      try {
+        bossXanhSpawnEggBytes = await canvasToPngBytes(bossXanhSpawnEggCanvas);
+      } catch {
+        bossXanhSpawnEggBytes = new Uint8Array(0);
+      }
+
       const markerCanvas = document.createElement('canvas');
       drawTransparentMarkerOnCanvas(markerCanvas);
       let markerBytes: Uint8Array;
@@ -153,6 +166,7 @@ export default function App() {
         setCuBlueTexture((prev) => prev ?? cuBlueBytes);
         setCuRedTexture((prev) => prev ?? cuRedBytes);
         setBossXanhTexture((prev) => prev ?? bossXanhBytes);
+        setBossXanhSpawnEggTexture((prev) => prev ?? bossXanhSpawnEggBytes);
         setCastleMarkerTexture((prev) => prev ?? markerBytes);
       }
     }
@@ -386,6 +400,13 @@ export default function App() {
     img.src = url;
   }, [bossXanhTexture]);
 
+  // Vẽ lại canvas xem trước icon Trứng gọi Boss Xanh 16x16
+  useEffect(() => {
+    const canvas = bossXanhSpawnEggCanvasRef.current;
+    if (!canvas) return;
+    drawBossXanhSpawnEggOnCanvas(canvas);
+  }, [bossXanhSpawnEggTexture]);
+
   const checkedFiles: CheckedFile[] = useMemo(() => {
     const encoder = new TextEncoder();
     const textEntries = TEXT_FILES.map((file) => ({
@@ -422,6 +443,10 @@ export default function App() {
         bytes: bossXanhTexture?.byteLength ?? 0,
       },
       {
+        path: BOSS_XANH_SPAWN_EGG_TEXTURE_PATH,
+        bytes: bossXanhSpawnEggTexture?.byteLength ?? 0,
+      },
+      {
         path: CASTLE_MARKER_TEXTURE_PATH,
         bytes: castleMarkerTexture?.byteLength ?? 0,
       },
@@ -433,6 +458,7 @@ export default function App() {
     cuBlueTexture,
     cuRedTexture,
     bossXanhTexture,
+    bossXanhSpawnEggTexture,
     castleMarkerTexture,
   ]);
 
@@ -444,6 +470,7 @@ export default function App() {
       cuBlueTexture === null ||
       cuRedTexture === null ||
       bossXanhTexture === null ||
+      bossXanhSpawnEggTexture === null ||
       castleMarkerTexture === null ||
       checkedFiles.some((file) => file.bytes === 0),
     [
@@ -454,6 +481,7 @@ export default function App() {
       cuBlueTexture,
       cuRedTexture,
       bossXanhTexture,
+      bossXanhSpawnEggTexture,
       castleMarkerTexture,
     ]
   );
@@ -772,6 +800,9 @@ export default function App() {
       if (bossXanhTexture) {
         zip.file(BOSS_XANH_TEXTURE_PATH, bossXanhTexture);
       }
+      if (bossXanhSpawnEggTexture) {
+        zip.file(BOSS_XANH_SPAWN_EGG_TEXTURE_PATH, bossXanhSpawnEggTexture);
+      }
       if (castleMarkerTexture) {
         zip.file(CASTLE_MARKER_TEXTURE_PATH, castleMarkerTexture);
       }
@@ -1021,7 +1052,7 @@ export default function App() {
                 {BOSS_XANH_TEXTURE_PATH} · 128×128 px
               </p>
 
-              <div className="mt-5 flex justify-center">
+              <div className="mt-5 flex items-center justify-center gap-4">
                 <div className="alpha-checkerboard flex h-40 w-40 items-center justify-center rounded-2xl border border-[#2C3344] p-3">
                   <canvas
                     ref={bossXanhCanvasRef}
@@ -1030,6 +1061,20 @@ export default function App() {
                     aria-label="Ảnh Boss Xanh 128x128 pixel"
                     className="pixelated h-32 w-32"
                   />
+                </div>
+                <div className="flex flex-col items-center gap-1.5">
+                  <div className="alpha-checkerboard flex h-20 w-20 items-center justify-center rounded-xl border border-[#2C3344] p-2">
+                    <canvas
+                      ref={bossXanhSpawnEggCanvasRef}
+                      width={16}
+                      height={16}
+                      aria-label="Icon Trứng gọi Boss Xanh 16x16 pixel"
+                      className="pixelated h-14 w-14"
+                    />
+                  </div>
+                  <span className="font-mono text-[11px] text-[#94A3B8]">
+                    Trứng 16×16
+                  </span>
                 </div>
               </div>
 

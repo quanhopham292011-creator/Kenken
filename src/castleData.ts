@@ -447,7 +447,7 @@ export const CASTLE_BP_RP_FILES: AddonTextFileLike[] = [
     "description": {
       "identifier": "kiem:boss_xanh",
       "materials": {
-        "default": "entity_emissive_alpha"
+        "default": "entity_alphatest"
       },
       "textures": {
         "default": "textures/entity/boss_xanh"
@@ -456,7 +456,8 @@ export const CASTLE_BP_RP_FILES: AddonTextFileLike[] = [
         "default": "geometry.boss_xanh"
       },
       "spawn_egg": {
-        "texture": "boss_xanh_spawn_egg"
+        "base_color": "#059669",
+        "overlay_color": "#38BDF8"
       },
       "scripts": {
         "scale": "1.5",

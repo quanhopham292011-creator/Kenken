@@ -1,5 +1,4 @@
 export const BOSS_XANH_TEXTURE_PATH = 'RP/textures/entity/boss_xanh.png';
-export const BOSS_XANH_SPAWN_EGG_TEXTURE_PATH = 'RP/textures/items/boss_xanh_spawn_egg.png';
 export const CASTLE_MARKER_TEXTURE_PATH = 'RP/textures/entity/castle_marker.png';
 
 function fillRect(
@@ -26,7 +25,7 @@ function setGlowPixel(
   data[idx] = rgb[0];
   data[idx + 1] = rgb[1];
   data[idx + 2] = rgb[2];
-  data[idx + 3] = 254;
+  data[idx + 3] = 255;
 }
 
 export function drawBossXanhOnCanvas(canvas: HTMLCanvasElement): void {
@@ -170,58 +169,6 @@ export function drawBossXanhOnCanvas(canvas: HTMLCanvasElement): void {
   }
 
   ctx.putImageData(imgData, 0, 0);
-}
-
-export function drawBossXanhSpawnEggOnCanvas(canvas: HTMLCanvasElement): void {
-  const size = 16;
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-
-  ctx.clearRect(0, 0, size, size);
-
-  // Minecraft 16x16 spawn egg grid:
-  // '.' transparent, 'o' dark outline, 'd' dark emerald shadow,
-  // 'm' emerald mid, 'l' bright emerald, 's' glowing cyan/mint spots, 'h' highlight
-  const rows = [
-    '................',
-    '......oooo......',
-    '.....ohllmo.....',
-    '....ohlmssmo....',
-    '....ollmssmo....',
-    '...olllmmmmdo...',
-    '...omssmmmmmo...',
-    '..oomssmlmmmdo..',
-    '..ommllmmssmmo..',
-    '..ommmmmdssmmo..',
-    '..omssmmdddddo..',
-    '..odssmmdddddo..',
-    '...oddddddddo...',
-    '....oddddddo....',
-    '.....oooooo.....',
-    '................',
-  ];
-
-  const palette: Record<string, string> = {
-    o: '#064E3B',
-    d: '#047857',
-    m: '#059669',
-    l: '#10B981',
-    s: '#38BDF8',
-    h: '#A7F3D0',
-  };
-
-  for (let y = 0; y < size; y++) {
-    const row = rows[y];
-    for (let x = 0; x < size; x++) {
-      const ch = row[x];
-      const color = palette[ch];
-      if (!color) continue;
-      ctx.fillStyle = color;
-      ctx.fillRect(x, y, 1, 1);
-    }
-  }
 }
 
 export function drawTransparentMarkerOnCanvas(canvas: HTMLCanvasElement): void {

@@ -16,10 +16,8 @@ export {
 } from './golemSprites';
 export {
   BOSS_XANH_TEXTURE_PATH,
-  BOSS_XANH_SPAWN_EGG_TEXTURE_PATH,
   CASTLE_MARKER_TEXTURE_PATH,
   drawBossXanhOnCanvas,
-  drawBossXanhSpawnEggOnCanvas,
   drawTransparentMarkerOnCanvas,
 } from './bossSprites';
 
@@ -3896,9 +3894,6 @@ system.runInterval(() => {
     },
     "do_la": {
       "textures": "textures/items/do_la"
-    },
-    "boss_xanh_spawn_egg": {
-      "textures": "textures/items/boss_xanh_spawn_egg"
     }
   }
 }

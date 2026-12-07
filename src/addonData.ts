@@ -1,4 +1,5 @@
 import { LOOT_TABLE_FILES } from './lootTables';
+import { CASTLE_BP_RP_FILES } from './castleData';
 export {
   SWORD_SPRITES,
   canvasToPngBytes,
@@ -13,6 +14,12 @@ export {
   drawCuBlueOnCanvas,
   drawCuRedOnCanvas,
 } from './golemSprites';
+export {
+  BOSS_XANH_TEXTURE_PATH,
+  CASTLE_MARKER_TEXTURE_PATH,
+  drawBossXanhOnCanvas,
+  drawTransparentMarkerOnCanvas,
+} from './bossSprites';
 
 export interface AddonTextFile {
   path: string;
@@ -928,14 +935,16 @@ export const TEXT_FILES: AddonTextFile[] = [
   world,
 } from "@minecraft/server";
 import "./luffy.js";
+import "./castle.js";
 import { getSkillCooldownMultiplier } from "./golem_buffs.js";
 
-// Định danh 4 thanh kiếm
+// Định danh các thanh kiếm
 const FIRE_SWORD_ID = "kiem:kiem_lua";
 const ICE_SWORD_ID = "kiem:kiem_bang";
 const KATANA_ID = "kiem:katana";
 const YORU_ID = "kiem:yoru";
 const FLORENTINO_ID = "kiem:florentino";
+const SABER_ID = "kiem:saber";
 
 // Thông số Kiếm Lửa (giữ nguyên)
 const RING_RADIUS = 4;
@@ -947,7 +956,7 @@ const RING_BURN_SECONDS = 3;
 
 // Thông số Kiếm Băng
 const ICE_HIT_SLOW_TICKS = 3 * 20;
-const ICE_WAVE_RADIUS = 4;
+const ICE_WAVE_RADIUS = 6;
 const ICE_WAVE_DAMAGE = 4;
 const ICE_FREEZE_TICKS = 2 * 20;
 const ICE_COOLDOWN_TICKS = 15 * 20;
@@ -958,7 +967,7 @@ const KATANA_DAMAGE = 10;
 const KATANA_COOLDOWN_TICKS = 12 * 20;
 
 // Thông số Hắc Kiếm Yoru
-const YORU_RANGE = 8;
+const YORU_RANGE = 12;
 const YORU_DAMAGE = 16;
 const YORU_COOLDOWN_TICKS = 20 * 20;
 
@@ -968,12 +977,24 @@ const FLORENTINO_DAMAGE = 5;
 const FLORENTINO_MISS_COOLDOWN_TICKS = 10 * 20;
 const FLORENTINO_ONE_HIT_COOLDOWN_TICKS = 3 * 20;
 
+// Thông số Saber
+const SABER_HAKI_RADIUS = 6;
+const SABER_HAKI_DAMAGE = 4;
+const SABER_HAKI_SLOW_TICKS = 30; // 1,5 giây
+const SABER_HAKI_COOLDOWN_TICKS = 15 * 20;
+const SABER_PARRY_DURATION_TICKS = 30; // 1,5 giây
+const SABER_PARRY_DAMAGE = 10;
+const SABER_PARRY_COOLDOWN_TICKS = 20 * 20;
+
 // Hồi chiêu riêng cho từng kỹ năng theo player.id
 const fireCooldownUntilTick = new Map();
 const iceCooldownUntilTick = new Map();
 const katanaCooldownUntilTick = new Map();
 const yoruCooldownUntilTick = new Map();
 const florentinoCooldownUntilTick = new Map();
+const saberHakiCooldownUntilTick = new Map();
+const saberParryCooldownUntilTick = new Map();
+const saberParryUntilTick = new Map();
 
 // Trạng thái kỹ năng đang hoạt động
 const activeRings = new Map();
@@ -1114,7 +1135,7 @@ function castIceShockwave(player) {
   // Vẽ sóng băng 2 vòng hạt nhẹ cho điện thoại
   const rings = [
     { radius: 2, count: 12 },
-    { radius: ICE_WAVE_RADIUS, count: 20 },
+    { radius: ICE_WAVE_RADIUS, count: 28 },
   ];
   for (const r of rings) {
     for (let i = 0; i < r.count; i++) {
@@ -1402,6 +1423,195 @@ function castFlorentinoDash(player) {
   }
 }
 
+// Kỹ năng 1 Saber: Bá Vương Khí (chạm giữ, không ngồi)
+function castSaberHaki(player) {
+  if (!checkAndConsumeCooldown(saberHakiCooldownUntilTick, player, SABER_HAKI_COOLDOWN_TICKS, "Bá Vương Khí")) {
+    return;
+  }
+
+  try {
+    player.onScreenDisplay.setActionBar("Bá Vương Khí!");
+  } catch {
+    // Bỏ qua
+  }
+
+  const center = player.location;
+  const dim = player.dimension;
+
+  // Tối đa 24 hạt đỏ-đen nhẹ cho điện thoại
+  const hakiRings = [
+    { radius: 3, count: 10 },
+    { radius: SABER_HAKI_RADIUS, count: 14 },
+  ];
+  for (const r of hakiRings) {
+    for (let i = 0; i < r.count; i++) {
+      const angle = (i / r.count) * Math.PI * 2;
+      const x = center.x + Math.cos(angle) * r.radius;
+      const z = center.z + Math.sin(angle) * r.radius;
+      try {
+        dim.spawnParticle(
+          i % 2 === 0 ? "minecraft:lava_particle" : "minecraft:obsidian_glow_dust_particle",
+          { x, y: center.y + 0.5, z }
+        );
+      } catch {
+        // Bỏ qua nếu ngoài giới hạn
+      }
+    }
+  }
+
+  const targets = dim.getEntities({
+    location: center,
+    maxDistance: SABER_HAKI_RADIUS,
+    excludeTypes: ["minecraft:item", "minecraft:xp_orb", "minecraft:armor_stand"],
+  });
+
+  for (const target of targets) {
+    if (target.id === player.id) continue;
+    if (!isLivingEntity(target)) continue;
+
+    const dx = target.location.x - center.x;
+    const dz = target.location.z - center.z;
+    const len = Math.hypot(dx, dz);
+    const ux = len > 0.01 ? dx / len : 1;
+    const uz = len > 0.01 ? dz / len : 0;
+
+    try {
+      target.applyKnockback({ x: ux * 1.6, z: uz * 1.6 }, 0.45);
+    } catch {
+      // Bỏ qua nếu thực thể miễn nhiễm đẩy lùi
+    }
+
+    try {
+      target.addEffect("slowness", SABER_HAKI_SLOW_TICKS, {
+        amplifier: 4,
+        showParticles: true,
+      });
+    } catch {
+      // Bỏ qua nếu thực thể miễn nhiễm hiệu ứng
+    }
+
+    try {
+      target.applyDamage(SABER_HAKI_DAMAGE, {
+        cause: EntityDamageCause.entityAttack,
+        damagingEntity: player,
+      });
+    } catch {
+      // Bỏ qua nếu không thể gây sát thương
+    }
+  }
+}
+
+const hasBeforeEntityHurt = Boolean(world.beforeEvents && world.beforeEvents.entityHurt);
+
+function applySaberParryCounter(defender, attacker) {
+  if (!defender || !defender.isValid) return;
+
+  if (!hasBeforeEntityHurt && typeof defender.removeEffect === "function") {
+    try {
+      defender.removeEffect("resistance");
+    } catch {
+      // Bỏ qua
+    }
+  }
+
+  if (attacker && attacker.isValid && attacker.id !== defender.id && isLivingEntity(attacker)) {
+    const dx = attacker.location.x - defender.location.x;
+    const dz = attacker.location.z - defender.location.z;
+    const len = Math.hypot(dx, dz);
+    const ux = len > 0.01 ? dx / len : 1;
+    const uz = len > 0.01 ? dz / len : 0;
+
+    try {
+      attacker.applyKnockback({ x: ux * 1.8, z: uz * 1.8 }, 0.45);
+    } catch {
+      // Bỏ qua nếu mục tiêu kháng đẩy lùi (ví dụ Boss Xanh)
+    }
+
+    try {
+      attacker.applyDamage(SABER_PARRY_DAMAGE, {
+        cause: EntityDamageCause.entityAttack,
+        damagingEntity: defender,
+      });
+    } catch {
+      // Bỏ qua nếu không thể phản sát thương
+    }
+  }
+
+  try {
+    defender.dimension.playSound("random.anvil_land", defender.location);
+  } catch {
+    // Bỏ qua
+  }
+  try {
+    defender.onScreenDisplay.setActionBar("Đỡ Đòn! Phản 10 sát thương");
+  } catch {
+    // Bỏ qua
+  }
+}
+
+// Kỹ năng 2 Saber: Đỡ Đòn (ngồi xuống + chạm giữ)
+function castSaberParry(player) {
+  if (!checkAndConsumeCooldown(saberParryCooldownUntilTick, player, SABER_PARRY_COOLDOWN_TICKS, "Đỡ Đòn")) {
+    return;
+  }
+
+  saberParryUntilTick.set(player.id, system.currentTick + SABER_PARRY_DURATION_TICKS);
+
+  if (!hasBeforeEntityHurt) {
+    try {
+      player.addEffect("resistance", SABER_PARRY_DURATION_TICKS, {
+        amplifier: 255,
+        showParticles: false,
+      });
+    } catch {
+      // Bỏ qua
+    }
+  }
+
+  try {
+    player.onScreenDisplay.setActionBar("Đỡ Đòn (1,5 giây)");
+  } catch {
+    // Bỏ qua
+  }
+}
+
+if (hasBeforeEntityHurt) {
+  world.beforeEvents.entityHurt.subscribe((event) => {
+    const { hurtEntity, damageSource } = event;
+    if (!(hurtEntity instanceof Player)) return;
+
+    const untilTick = saberParryUntilTick.get(hurtEntity.id);
+    if (untilTick === undefined || system.currentTick > untilTick) return;
+    if (!damageSource || damageSource.cause !== EntityDamageCause.entityAttack) return;
+    if (damageSource.damagingProjectile) return;
+
+    const attacker = damageSource.damagingEntity;
+    if (!attacker || attacker.id === hurtEntity.id) return;
+
+    event.cancel = true;
+    saberParryUntilTick.delete(hurtEntity.id);
+    system.run(() => {
+      applySaberParryCounter(hurtEntity, attacker);
+    });
+  });
+} else {
+  world.afterEvents.entityHurt.subscribe((event) => {
+    const { hurtEntity, damageSource } = event;
+    if (!(hurtEntity instanceof Player)) return;
+
+    const untilTick = saberParryUntilTick.get(hurtEntity.id);
+    if (untilTick === undefined || system.currentTick > untilTick) return;
+    if (!damageSource || damageSource.cause !== EntityDamageCause.entityAttack) return;
+    if (damageSource.damagingProjectile) return;
+
+    const attacker = damageSource.damagingEntity;
+    if (!attacker || attacker.id === hurtEntity.id) return;
+
+    saberParryUntilTick.delete(hurtEntity.id);
+    applySaberParryCounter(hurtEntity, attacker);
+  });
+}
+
 // Kích hoạt kỹ năng khi chạm dùng kiếm
 world.afterEvents.itemUse.subscribe((event) => {
   const { source, itemStack } = event;
@@ -1426,16 +1636,24 @@ world.afterEvents.itemUse.subscribe((event) => {
     castYoruSlash(source);
   } else if (id === FLORENTINO_ID) {
     castFlorentinoDash(source);
+  } else if (id === SABER_ID) {
+    if (source.isSneaking) {
+      castSaberParry(source);
+    } else {
+      castSaberHaki(source);
+    }
   }
 });
 
 // Dọn vòng lửa và kiếm khí khi người chơi chết hoặc thoát game
 world.afterEvents.entityDie.subscribe((event) => {
   activeRings.delete(event.deadEntity.id);
+  saberParryUntilTick.delete(event.deadEntity.id);
 });
 
 world.afterEvents.playerLeave.subscribe((event) => {
   activeRings.delete(event.playerId);
+  saberParryUntilTick.delete(event.playerId);
   for (let i = activeSlashes.length - 1; i >= 0; i--) {
     if (activeSlashes[i].ownerId === event.playerId) {
       activeSlashes.splice(i, 1);
@@ -3628,6 +3846,7 @@ system.runInterval(() => {
 `,
   },
   ...LOOT_TABLE_FILES,
+  ...CASTLE_BP_RP_FILES,
   {
     path: 'RP/manifest.json',
     content: `{
@@ -3669,6 +3888,9 @@ system.runInterval(() => {
     },
     "florentino": {
       "textures": "textures/items/florentino"
+    },
+    "saber": {
+      "textures": "textures/items/saber"
     },
     "do_la": {
       "textures": "textures/items/do_la"
@@ -3936,6 +4158,11 @@ entity.kiem:cu_blue.name=Cu Blue
 item.spawn_egg.entity.kiem:cu_blue.name=Cu Blue Spawn Egg
 entity.kiem:cu_red.name=Cu Red
 item.spawn_egg.entity.kiem:cu_red.name=Cu Red Spawn Egg
+item.kiem:saber.name=Saber
+entity.kiem:boss_xanh.name=Boss Xanh
+item.spawn_egg.entity.kiem:boss_xanh.name=Boss Xanh Spawn Egg
+entity.kiem:castle_marker.name=Castle Egg
+item.spawn_egg.entity.kiem:castle_marker.name=Castle Egg
 `,
   },
   {
@@ -3947,6 +4174,11 @@ entity.kiem:cu_blue.name=Cu Blue
 item.spawn_egg.entity.kiem:cu_blue.name=Trứng gọi Cu Blue
 entity.kiem:cu_red.name=Cu Red
 item.spawn_egg.entity.kiem:cu_red.name=Trứng gọi Cu Red
+item.kiem:saber.name=Saber
+entity.kiem:boss_xanh.name=Boss Xanh
+item.spawn_egg.entity.kiem:boss_xanh.name=Trứng gọi Boss Xanh
+entity.kiem:castle_marker.name=Trứng Lâu Đài
+item.spawn_egg.entity.kiem:castle_marker.name=Trứng Lâu Đài
 `,
   },
 ];

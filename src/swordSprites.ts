@@ -1,5 +1,5 @@
 export interface SwordSpriteSpec {
-  id: 'kiem_lua' | 'kiem_bang' | 'katana' | 'yoru' | 'florentino';
+  id: 'kiem_lua' | 'kiem_bang' | 'katana' | 'yoru' | 'florentino' | 'saber';
   label: string;
   texturePath: string;
   pixels: string[];
@@ -168,6 +168,37 @@ export const SWORD_SPRITES: SwordSpriteSpec[] = [
       g: '#CA8A04',
       y: '#FACC15',
       h: '#4C0519',
+    },
+  },
+  {
+    id: 'saber',
+    label: 'Saber',
+    texturePath: 'RP/textures/items/saber.png',
+    pixels: [
+      '...........sssW.',
+      '..........ssWWs.',
+      '.........ssWWs..',
+      '........ssWWs...',
+      '.......ssWWs....',
+      '......ssWWs.....',
+      '.....ssWWs......',
+      '....ssWWs.......',
+      '..y.sWWs........',
+      '.gYysWs.........',
+      '..gyrg..........',
+      '..yryg..........',
+      '.grgy...........',
+      '.ryg............',
+      '.gr.............',
+      '................',
+    ],
+    palette: {
+      s: '#94A3B8',
+      W: '#F8FAFC',
+      g: '#A16207',
+      y: '#EAB308',
+      Y: '#FEF08A',
+      r: '#DC2626',
     },
   },
 ];

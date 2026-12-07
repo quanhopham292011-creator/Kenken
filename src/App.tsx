@@ -7,6 +7,8 @@ import JSZip from 'jszip';
 import { CheckCircle2, Download, AlertTriangle, Upload } from 'lucide-react';
 import { ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BOSS_XANH_TEXTURE_PATH,
+  CASTLE_MARKER_TEXTURE_PATH,
   CU_BLUE_TEXTURE_PATH,
   CU_RED_TEXTURE_PATH,
   DOLLAR_TEXTURE_PATH,
@@ -15,11 +17,13 @@ import {
   SwordSpriteSpec,
   TEXT_FILES,
   canvasToPngBytes,
+  drawBossXanhOnCanvas,
   drawCuBlueOnCanvas,
   drawCuRedOnCanvas,
   drawDollarSpriteOnCanvas,
   drawLuffySkinOnCanvas,
   drawSwordSpriteOnCanvas,
+  drawTransparentMarkerOnCanvas,
 } from './addonData';
 
 interface CheckedFile {
@@ -40,6 +44,8 @@ export default function App() {
   const cuBlueFileInputRef = useRef<HTMLInputElement | null>(null);
   const cuRedCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const cuRedFileInputRef = useRef<HTMLInputElement | null>(null);
+  const bossXanhCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const bossXanhFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [selectedId, setSelectedId] = useState<SwordSpriteSpec['id']>('kiem_lua');
   const [textures, setTextures] = useState<TextureMap>({
@@ -48,11 +54,14 @@ export default function App() {
     katana: null,
     yoru: null,
     florentino: null,
+    saber: null,
   });
   const [luffyTexture, setLuffyTexture] = useState<Uint8Array | null>(null);
   const [dollarTexture, setDollarTexture] = useState<Uint8Array | null>(null);
   const [cuBlueTexture, setCuBlueTexture] = useState<Uint8Array | null>(null);
   const [cuRedTexture, setCuRedTexture] = useState<Uint8Array | null>(null);
+  const [bossXanhTexture, setBossXanhTexture] = useState<Uint8Array | null>(null);
+  const [castleMarkerTexture, setCastleMarkerTexture] = useState<Uint8Array | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadDone, setDownloadDone] = useState(false);
 
@@ -112,6 +121,24 @@ export default function App() {
         cuRedBytes = new Uint8Array(0);
       }
 
+      const bossXanhCanvas = document.createElement('canvas');
+      drawBossXanhOnCanvas(bossXanhCanvas);
+      let bossXanhBytes: Uint8Array;
+      try {
+        bossXanhBytes = await canvasToPngBytes(bossXanhCanvas);
+      } catch {
+        bossXanhBytes = new Uint8Array(0);
+      }
+
+      const markerCanvas = document.createElement('canvas');
+      drawTransparentMarkerOnCanvas(markerCanvas);
+      let markerBytes: Uint8Array;
+      try {
+        markerBytes = await canvasToPngBytes(markerCanvas);
+      } catch {
+        markerBytes = new Uint8Array(0);
+      }
+
       if (!cancelled) {
         setTextures((prev) => ({
           kiem_lua: prev.kiem_lua ?? next.kiem_lua ?? new Uint8Array(0),
@@ -119,11 +146,14 @@ export default function App() {
           katana: prev.katana ?? next.katana ?? new Uint8Array(0),
           yoru: prev.yoru ?? next.yoru ?? new Uint8Array(0),
           florentino: prev.florentino ?? next.florentino ?? new Uint8Array(0),
+          saber: prev.saber ?? next.saber ?? new Uint8Array(0),
         }));
         setLuffyTexture((prev) => prev ?? luffyBytes);
         setDollarTexture((prev) => prev ?? dollarBytes);
         setCuBlueTexture((prev) => prev ?? cuBlueBytes);
         setCuRedTexture((prev) => prev ?? cuRedBytes);
+        setBossXanhTexture((prev) => prev ?? bossXanhBytes);
+        setCastleMarkerTexture((prev) => prev ?? markerBytes);
       }
     }
 
@@ -319,6 +349,43 @@ export default function App() {
     img.src = url;
   }, [cuRedTexture]);
 
+  // Vẽ lại canvas xem trước ảnh Boss Xanh 128x128
+  useEffect(() => {
+    const canvas = bossXanhCanvasRef.current;
+    if (!canvas) return;
+
+    if (!bossXanhTexture) {
+      drawBossXanhOnCanvas(canvas);
+      return;
+    }
+
+    if (bossXanhTexture.byteLength === 0) {
+      canvas.width = 128;
+      canvas.height = 128;
+      canvas.getContext('2d')?.clearRect(0, 0, 128, 128);
+      return;
+    }
+
+    const blob = new Blob([bossXanhTexture.buffer as ArrayBuffer], { type: 'image/png' });
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      canvas.width = 128;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.clearRect(0, 0, 128, 128);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(img, 0, 0, 128, 128);
+      }
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+    };
+    img.src = url;
+  }, [bossXanhTexture]);
+
   const checkedFiles: CheckedFile[] = useMemo(() => {
     const encoder = new TextEncoder();
     const textEntries = TEXT_FILES.map((file) => ({
@@ -350,8 +417,24 @@ export default function App() {
         path: CU_RED_TEXTURE_PATH,
         bytes: cuRedTexture?.byteLength ?? 0,
       },
+      {
+        path: BOSS_XANH_TEXTURE_PATH,
+        bytes: bossXanhTexture?.byteLength ?? 0,
+      },
+      {
+        path: CASTLE_MARKER_TEXTURE_PATH,
+        bytes: castleMarkerTexture?.byteLength ?? 0,
+      },
     ];
-  }, [textures, dollarTexture, luffyTexture, cuBlueTexture, cuRedTexture]);
+  }, [
+    textures,
+    dollarTexture,
+    luffyTexture,
+    cuBlueTexture,
+    cuRedTexture,
+    bossXanhTexture,
+    castleMarkerTexture,
+  ]);
 
   const hasEmptyFile = useMemo(
     () =>
@@ -360,8 +443,19 @@ export default function App() {
       luffyTexture === null ||
       cuBlueTexture === null ||
       cuRedTexture === null ||
+      bossXanhTexture === null ||
+      castleMarkerTexture === null ||
       checkedFiles.some((file) => file.bytes === 0),
-    [checkedFiles, textures, dollarTexture, luffyTexture, cuBlueTexture, cuRedTexture]
+    [
+      checkedFiles,
+      textures,
+      dollarTexture,
+      luffyTexture,
+      cuBlueTexture,
+      cuRedTexture,
+      bossXanhTexture,
+      castleMarkerTexture,
+    ]
   );
 
   const handleSelectImageClick = () => {
@@ -593,6 +687,60 @@ export default function App() {
     }
   };
 
+  const handleSelectBossXanhImageClick = () => {
+    bossXanhFileInputRef.current?.click();
+  };
+
+  const handleBossXanhFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    setDownloadDone(false);
+
+    if (file.size === 0) {
+      setBossXanhTexture(new Uint8Array(0));
+      return;
+    }
+
+    const objectUrl = URL.createObjectURL(file);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = () => reject(new Error('Không đọc được ảnh PNG.'));
+        image.src = objectUrl;
+      });
+
+      const canvas = document.createElement('canvas');
+      canvas.width = 128;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      ctx.clearRect(0, 0, 128, 128);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(img, 0, 0, 128, 128);
+
+      let nextBytes: Uint8Array;
+      if (
+        img.width === 128 &&
+        img.height === 128 &&
+        (file.type === 'image/png' || file.name.toLowerCase().endsWith('.png'))
+      ) {
+        nextBytes = new Uint8Array(await file.arrayBuffer());
+      } else {
+        nextBytes = await canvasToPngBytes(canvas);
+      }
+
+      setBossXanhTexture(nextBytes);
+    } catch {
+      // Giữ nguyên ảnh hiện tại nếu file chọn không hợp lệ
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  };
+
   const handleDownloadAddon = async () => {
     if (isDownloading || hasEmptyFile) return;
 
@@ -620,6 +768,12 @@ export default function App() {
       }
       if (cuRedTexture) {
         zip.file(CU_RED_TEXTURE_PATH, cuRedTexture);
+      }
+      if (bossXanhTexture) {
+        zip.file(BOSS_XANH_TEXTURE_PATH, bossXanhTexture);
+      }
+      if (castleMarkerTexture) {
+        zip.file(CASTLE_MARKER_TEXTURE_PATH, castleMarkerTexture);
       }
 
       const blob = await zip.generateAsync({
@@ -654,7 +808,7 @@ export default function App() {
             Tạo Add-on KiemDauTien.mcaddon
           </h1>
           <p className="mt-1.5 text-sm text-[#94A3B8]">
-            Minecraft Bedrock · 5 Thanh Kiếm, NPC Luffy & Quái tinh anh Cu Blue / Cu Red (BP + RP)
+            Minecraft Bedrock · 6 Thanh Kiếm (kèm Saber), NPC Luffy, Cu Blue/Red & Lâu Đài + Boss Xanh (BP + RP)
           </p>
         </header>
 
@@ -860,6 +1014,42 @@ export default function App() {
                 <span>Chọn ảnh PNG 64x64 thay thế</span>
               </button>
             </section>
+
+            <section className="rounded-2xl border border-[#232834] bg-[#161922] p-5 sm:p-6">
+              <h2 className="text-lg font-semibold text-white">Ảnh Boss Xanh</h2>
+              <p className="mt-1 font-mono text-xs text-[#94A3B8] break-all">
+                {BOSS_XANH_TEXTURE_PATH} · 128×128 px
+              </p>
+
+              <div className="mt-5 flex justify-center">
+                <div className="alpha-checkerboard flex h-40 w-40 items-center justify-center rounded-2xl border border-[#2C3344] p-3">
+                  <canvas
+                    ref={bossXanhCanvasRef}
+                    width={128}
+                    height={128}
+                    aria-label="Ảnh Boss Xanh 128x128 pixel"
+                    className="pixelated h-32 w-32"
+                  />
+                </div>
+              </div>
+
+              <input
+                ref={bossXanhFileInputRef}
+                type="file"
+                accept="image/png,.png"
+                onChange={handleBossXanhFileChange}
+                className="hidden"
+              />
+
+              <button
+                type="button"
+                onClick={handleSelectBossXanhImageClick}
+                className="mt-6 flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-xl border border-[#32394A] bg-[#202533] px-4 py-3 text-base font-semibold text-white transition-colors duration-150 hover:bg-[#282F40] active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-400"
+              >
+                <Upload className="h-5 w-5 shrink-0" aria-hidden="true" />
+                <span>Chọn ảnh PNG 128x128 thay thế</span>
+              </button>
+            </section>
           </div>
 
           {/* Cột phải: Kiểm tra tệp trước khi tải & Nút tải */}
@@ -970,6 +1160,9 @@ export default function App() {
                 </li>
                 <li>
                   Thử gọi <span className="font-semibold text-white">Cu Blue</span> và <span className="font-semibold text-white">Cu Red</span> bằng trứng spawn trong Sáng tạo: đánh thử để kiểm tra phản công, kết liễu để nhận Bùa Xanh (-30% hồi chiêu skill kiếm trong 300 giây, giữ thời gian khi thoát/vào lại) và Bùa Đỏ (+6 tim, Hồi phục I 30 giây, Sức mạnh I 60 giây). Chết sẽ mất hết bùa.
+                </li>
+                <li>
+                  Thử <span className="font-semibold text-white">Trứng Lâu Đài</span> ở Overworld (nếu dùng ở Nether/End sẽ báo lỗi và tự hủy). Vào Đại sảnh, đặt 3 khối Ngọc lục bảo hàng ngang + 1 Ngọc lục bảo trên khối giữa + 1 Beacon trên cùng ngay trên sàn 5×5 Chiseled Stone Bricks để triệu hồi <span className="font-semibold text-white">Boss Xanh</span>. Hạ Boss Xanh để nhận đúng 1 kiếm <span className="font-semibold text-white">Saber</span> và test 2 kỹ năng: đứng chạm giữ (Bá Vương Khí) và ngồi chạm giữ (Đỡ Đòn).
                 </li>
               </ol>
             </section>

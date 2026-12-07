@@ -7,6 +7,12 @@ export {
 } from './swordSprites';
 export { LUFFY_TEXTURE_PATH, drawLuffySkinOnCanvas } from './luffySkin';
 export { DOLLAR_TEXTURE_PATH, drawDollarSpriteOnCanvas } from './dollarSprite';
+export {
+  CU_BLUE_TEXTURE_PATH,
+  CU_RED_TEXTURE_PATH,
+  drawCuBlueOnCanvas,
+  drawCuRedOnCanvas,
+} from './golemSprites';
 
 export interface AddonTextFile {
   path: string;
@@ -597,6 +603,321 @@ export const TEXT_FILES: AddonTextFile[] = [
 `,
   },
   {
+    path: 'BP/entities/cu_blue.json',
+    content: `{
+  "format_version": "1.21.0",
+  "minecraft:entity": {
+    "description": {
+      "identifier": "kiem:cu_blue",
+      "is_spawnable": true,
+      "is_summonable": true,
+      "is_experimental": false
+    },
+    "components": {
+      "minecraft:type_family": {
+        "family": ["cu_blue", "golem", "mob"]
+      },
+      "minecraft:collision_box": {
+        "width": 1.82,
+        "height": 3.5
+      },
+      "minecraft:health": {
+        "value": 120,
+        "max": 120
+      },
+      "minecraft:attack": {
+        "damage": 8
+      },
+      "minecraft:follow_range": {
+        "value": 24
+      },
+      "minecraft:movement": {
+        "value": 0.22
+      },
+      "minecraft:knockback_resistance": {
+        "value": 0.85
+      },
+      "minecraft:movement.basic": {},
+      "minecraft:jump.static": {},
+      "minecraft:navigation.walk": {
+        "avoid_water": true,
+        "can_path_over_water": true,
+        "avoid_damage_blocks": true
+      },
+      "minecraft:physics": {},
+      "minecraft:pushable": {
+        "is_pushable": true,
+        "is_pushable_by_piston": true
+      },
+      "minecraft:despawn": {
+        "despawn_from_distance": {}
+      },
+      "minecraft:conditional_bandwidth_optimization": {},
+      "minecraft:behavior.float": {
+        "priority": 0
+      },
+      "minecraft:behavior.hurt_by_target": {
+        "priority": 1,
+        "entity_types": {
+          "filters": {
+            "test": "is_family",
+            "subject": "other",
+            "value": "player"
+          }
+        }
+      },
+      "minecraft:behavior.melee_box_attack": {
+        "priority": 2,
+        "speed_multiplier": 1.1,
+        "track_target": true
+      },
+      "minecraft:behavior.random_stroll": {
+        "priority": 6,
+        "speed_multiplier": 0.7
+      },
+      "minecraft:behavior.look_at_player": {
+        "priority": 7,
+        "look_distance": 8.0
+      },
+      "minecraft:behavior.random_look_around": {
+        "priority": 8
+      }
+    }
+  }
+}
+`,
+  },
+  {
+    path: 'BP/entities/cu_red.json',
+    content: `{
+  "format_version": "1.21.0",
+  "minecraft:entity": {
+    "description": {
+      "identifier": "kiem:cu_red",
+      "is_spawnable": true,
+      "is_summonable": true,
+      "is_experimental": false
+    },
+    "components": {
+      "minecraft:type_family": {
+        "family": ["cu_red", "golem", "mob"]
+      },
+      "minecraft:collision_box": {
+        "width": 1.82,
+        "height": 3.5
+      },
+      "minecraft:health": {
+        "value": 140,
+        "max": 140
+      },
+      "minecraft:attack": {
+        "damage": 10
+      },
+      "minecraft:follow_range": {
+        "value": 24
+      },
+      "minecraft:movement": {
+        "value": 0.22
+      },
+      "minecraft:knockback_resistance": {
+        "value": 0.85
+      },
+      "minecraft:movement.basic": {},
+      "minecraft:jump.static": {},
+      "minecraft:navigation.walk": {
+        "avoid_water": true,
+        "can_path_over_water": true,
+        "avoid_damage_blocks": true
+      },
+      "minecraft:physics": {},
+      "minecraft:pushable": {
+        "is_pushable": true,
+        "is_pushable_by_piston": true
+      },
+      "minecraft:despawn": {
+        "despawn_from_distance": {}
+      },
+      "minecraft:conditional_bandwidth_optimization": {},
+      "minecraft:behavior.float": {
+        "priority": 0
+      },
+      "minecraft:behavior.hurt_by_target": {
+        "priority": 1,
+        "entity_types": {
+          "filters": {
+            "test": "is_family",
+            "subject": "other",
+            "value": "player"
+          }
+        }
+      },
+      "minecraft:behavior.melee_box_attack": {
+        "priority": 2,
+        "speed_multiplier": 1.1,
+        "track_target": true
+      },
+      "minecraft:behavior.random_stroll": {
+        "priority": 6,
+        "speed_multiplier": 0.7
+      },
+      "minecraft:behavior.look_at_player": {
+        "priority": 7,
+        "look_distance": 8.0
+      },
+      "minecraft:behavior.random_look_around": {
+        "priority": 8
+      }
+    }
+  }
+}
+`,
+  },
+  {
+    path: 'BP/spawn_rules/cu_blue.json',
+    content: `{
+  "format_version": "1.8.0",
+  "minecraft:spawn_rules": {
+    "description": {
+      "identifier": "kiem:cu_blue",
+      "population_control": "monster"
+    },
+    "conditions": [
+      {
+        "minecraft:spawns_on_surface": {},
+        "minecraft:brightness_filter": {
+          "min": 0,
+          "max": 15,
+          "adjust_for_weather": false
+        },
+        "minecraft:weight": {
+          "default": 4
+        },
+        "minecraft:herd": {
+          "min_size": 1,
+          "max_size": 1
+        },
+        "minecraft:density_limit": {
+          "surface": 1,
+          "underground": 0
+        },
+        "minecraft:biome_filter": {
+          "any_of": [
+            {
+              "all_of": [
+                {
+                  "test": "has_biome_tag",
+                  "operator": "==",
+                  "value": "forest"
+                },
+                {
+                  "test": "has_biome_tag",
+                  "operator": "!=",
+                  "value": "taiga"
+                },
+                {
+                  "test": "has_biome_tag",
+                  "operator": "!=",
+                  "value": "jungle"
+                },
+                {
+                  "test": "has_biome_tag",
+                  "operator": "!=",
+                  "value": "roofed"
+                }
+              ]
+            },
+            {
+              "test": "has_biome_tag",
+              "operator": "==",
+              "value": "birch"
+            },
+            {
+              "test": "has_biome_tag",
+              "operator": "==",
+              "value": "plains"
+            },
+            {
+              "test": "has_biome_tag",
+              "operator": "==",
+              "value": "mountain"
+            },
+            {
+              "test": "has_biome_tag",
+              "operator": "==",
+              "value": "extreme_hills"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
+`,
+  },
+  {
+    path: 'BP/spawn_rules/cu_red.json',
+    content: `{
+  "format_version": "1.8.0",
+  "minecraft:spawn_rules": {
+    "description": {
+      "identifier": "kiem:cu_red",
+      "population_control": "monster"
+    },
+    "conditions": [
+      {
+        "minecraft:spawns_on_surface": {},
+        "minecraft:brightness_filter": {
+          "min": 0,
+          "max": 15,
+          "adjust_for_weather": false
+        },
+        "minecraft:weight": {
+          "default": 5
+        },
+        "minecraft:herd": {
+          "min_size": 1,
+          "max_size": 1
+        },
+        "minecraft:density_limit": {
+          "surface": 1,
+          "underground": 1
+        },
+        "minecraft:biome_filter": {
+          "test": "has_biome_tag",
+          "operator": "==",
+          "value": "savanna"
+        }
+      },
+      {
+        "minecraft:spawns_underground": {},
+        "minecraft:brightness_filter": {
+          "min": 0,
+          "max": 15,
+          "adjust_for_weather": false
+        },
+        "minecraft:weight": {
+          "default": 4
+        },
+        "minecraft:herd": {
+          "min_size": 1,
+          "max_size": 1
+        },
+        "minecraft:density_limit": {
+          "surface": 1,
+          "underground": 1
+        },
+        "minecraft:biome_filter": {
+          "test": "has_biome_tag",
+          "operator": "==",
+          "value": "overworld"
+        }
+      }
+    ]
+  }
+}
+`,
+  },
+  {
     path: 'BP/scripts/main.js',
     content: `import {
   EntityComponentTypes,
@@ -607,6 +928,7 @@ export const TEXT_FILES: AddonTextFile[] = [
   world,
 } from "@minecraft/server";
 import "./luffy.js";
+import { getSkillCooldownMultiplier } from "./golem_buffs.js";
 
 // Định danh 4 thanh kiếm
 const FIRE_SWORD_ID = "kiem:kiem_lua";
@@ -690,7 +1012,9 @@ function checkAndConsumeCooldown(cooldownMap, player, cooldownTicks, skillName) 
     return false;
   }
 
-  cooldownMap.set(player.id, now + cooldownTicks);
+  const cooldownMultiplier = getSkillCooldownMultiplier(player);
+  const adjustedTicks = Math.max(1, Math.round(cooldownTicks * cooldownMultiplier));
+  cooldownMap.set(player.id, now + adjustedTicks);
   return true;
 }
 
@@ -1062,10 +1386,17 @@ function castFlorentinoDash(player) {
   }
 
   // Bước 2: Đặt hồi chiêu SAU khi biết kết quả lướt
+  const cooldownMultiplier = getSkillCooldownMultiplier(player);
   if (hitCount === 0) {
-    florentinoCooldownUntilTick.set(player.id, now + FLORENTINO_MISS_COOLDOWN_TICKS);
+    florentinoCooldownUntilTick.set(
+      player.id,
+      now + Math.max(1, Math.round(FLORENTINO_MISS_COOLDOWN_TICKS * cooldownMultiplier))
+    );
   } else if (hitCount === 1) {
-    florentinoCooldownUntilTick.set(player.id, now + FLORENTINO_ONE_HIT_COOLDOWN_TICKS);
+    florentinoCooldownUntilTick.set(
+      player.id,
+      now + Math.max(1, Math.round(FLORENTINO_ONE_HIT_COOLDOWN_TICKS * cooldownMultiplier))
+    );
   } else {
     florentinoCooldownUntilTick.delete(player.id);
   }
@@ -1296,6 +1627,269 @@ system.runInterval(() => {
     }
   }
 }, 1);
+`,
+  },
+  {
+    path: 'BP/scripts/golem_buffs.js',
+    content: `import { EntityComponentTypes, Player, system, world } from "@minecraft/server";
+
+const CU_BLUE_ID = "kiem:cu_blue";
+const CU_RED_ID = "kiem:cu_red";
+const BLUE_BUFF_PROP = "kiem:blue_buff_ticks";
+
+const BLUE_BUFF_DURATION_TICKS = 300 * 20; // 300 giây
+const BLUE_BUFF_MULTIPLIER = 0.7; // Giảm 30% hồi chiêu
+const RED_BUFF_HEAL_HP = 12; // 6 trái tim = 12 máu
+const RED_BUFF_REGEN_TICKS = 30 * 20; // Regeneration I 30 giây
+const RED_BUFF_STRENGTH_TICKS = 60 * 20; // Strength I 60 giây
+const RECENT_HIT_EXPIRE_TICKS = 10 * 20;
+
+const blueBuffTicksByPlayerId = new Map();
+const recentGolemAttackers = new Map();
+let blueBuffIntervalId = undefined;
+
+function stopBlueBuffLoop() {
+  if (blueBuffIntervalId !== undefined) {
+    system.clearRun(blueBuffIntervalId);
+    blueBuffIntervalId = undefined;
+  }
+}
+
+function ensureBlueBuffLoop() {
+  if (blueBuffIntervalId !== undefined || blueBuffTicksByPlayerId.size === 0) return;
+
+  blueBuffIntervalId = system.runInterval(() => {
+    if (blueBuffTicksByPlayerId.size === 0) {
+      stopBlueBuffLoop();
+      return;
+    }
+
+    for (const [playerId, remaining] of blueBuffTicksByPlayerId.entries()) {
+      let player;
+      try {
+        const ent = world.getEntity(playerId);
+        if (ent instanceof Player && ent.isValid) {
+          player = ent;
+        }
+      } catch {
+        player = undefined;
+      }
+
+      // Nếu người chơi đã thoát game: ngừng đếm trong RAM, giữ nguyên thời gian đã lưu trong dynamic property
+      if (!player) {
+        blueBuffTicksByPlayerId.delete(playerId);
+        continue;
+      }
+
+      const health = player.getComponent(EntityComponentTypes.Health);
+      if (!health || health.currentValue <= 0) {
+        blueBuffTicksByPlayerId.delete(playerId);
+        player.setDynamicProperty(BLUE_BUFF_PROP, undefined);
+        continue;
+      }
+
+      const nextTicks = remaining - 20;
+      if (nextTicks <= 0) {
+        blueBuffTicksByPlayerId.delete(playerId);
+        player.setDynamicProperty(BLUE_BUFF_PROP, undefined);
+        try {
+          player.onScreenDisplay.setActionBar("Bùa Xanh đã hết hiệu lực");
+        } catch {
+          // Bỏ qua
+        }
+      } else {
+        blueBuffTicksByPlayerId.set(playerId, nextTicks);
+        player.setDynamicProperty(BLUE_BUFF_PROP, nextTicks);
+      }
+    }
+
+    if (blueBuffTicksByPlayerId.size === 0) {
+      stopBlueBuffLoop();
+    }
+  }, 20);
+}
+
+function syncOnlinePlayerBlueBuff(player) {
+  if (!(player instanceof Player) || !player.isValid) return;
+
+  const health = player.getComponent(EntityComponentTypes.Health);
+  if (!health || health.currentValue <= 0) {
+    blueBuffTicksByPlayerId.delete(player.id);
+    player.setDynamicProperty(BLUE_BUFF_PROP, undefined);
+    return;
+  }
+
+  const saved = player.getDynamicProperty(BLUE_BUFF_PROP);
+  if (typeof saved === "number" && saved > 0) {
+    blueBuffTicksByPlayerId.set(player.id, saved);
+    ensureBlueBuffLoop();
+  } else {
+    blueBuffTicksByPlayerId.delete(player.id);
+  }
+}
+
+function clearAllBuffsOnPlayer(player) {
+  if (!(player instanceof Player) || !player.isValid) return;
+
+  blueBuffTicksByPlayerId.delete(player.id);
+  player.setDynamicProperty(BLUE_BUFF_PROP, undefined);
+
+  if (typeof player.removeEffect === "function") {
+    try {
+      player.removeEffect("regeneration");
+      player.removeEffect("strength");
+    } catch {
+      // Bỏ qua nếu không có hiệu ứng hoặc phiên bản không hỗ trợ
+    }
+  }
+}
+
+// Hàm dùng chung lấy hệ số hồi chiêu cho các skill kiếm (0.7 khi có Bùa Xanh, 1 khi không)
+export function getSkillCooldownMultiplier(player) {
+  if (!(player instanceof Player) || !player.isValid) return 1;
+
+  const activeTicks = blueBuffTicksByPlayerId.get(player.id);
+  if (typeof activeTicks === "number" && activeTicks > 0) {
+    return BLUE_BUFF_MULTIPLIER;
+  }
+
+  const saved = player.getDynamicProperty(BLUE_BUFF_PROP);
+  if (typeof saved === "number" && saved > 0) {
+    blueBuffTicksByPlayerId.set(player.id, saved);
+    ensureBlueBuffLoop();
+    return BLUE_BUFF_MULTIPLIER;
+  }
+
+  return 1;
+}
+
+function resolveAttackerPlayer(damageSource) {
+  const direct = damageSource?.damagingEntity;
+  if (direct instanceof Player && direct.isValid) {
+    return direct;
+  }
+
+  const projectile = damageSource?.damagingProjectile;
+  if (projectile && projectile.isValid) {
+    try {
+      const projComp = projectile.getComponent("minecraft:projectile");
+      const owner = projComp?.owner;
+      if (owner instanceof Player && owner.isValid) {
+        return owner;
+      }
+    } catch {
+      // Bỏ qua nếu không đọc được chủ thể đạn
+    }
+  }
+  return undefined;
+}
+
+function grantBlueBuff(player) {
+  blueBuffTicksByPlayerId.set(player.id, BLUE_BUFF_DURATION_TICKS);
+  player.setDynamicProperty(BLUE_BUFF_PROP, BLUE_BUFF_DURATION_TICKS);
+  ensureBlueBuffLoop();
+  try {
+    player.onScreenDisplay.setActionBar("Nhận Bùa Xanh: -30% hồi chiêu (300 giây)");
+  } catch {
+    // Bỏ qua
+  }
+}
+
+function grantRedBuff(player) {
+  const health = player.getComponent(EntityComponentTypes.Health);
+  if (health && health.currentValue > 0 && health.currentValue < health.effectiveMax) {
+    try {
+      health.setCurrentValue(
+        Math.min(health.effectiveMax, health.currentValue + RED_BUFF_HEAL_HP)
+      );
+    } catch {
+      // Bỏ qua nếu không thể chỉnh máu
+    }
+  }
+
+  try {
+    player.addEffect("regeneration", RED_BUFF_REGEN_TICKS, {
+      amplifier: 0,
+      showParticles: true,
+    });
+    player.addEffect("strength", RED_BUFF_STRENGTH_TICKS, {
+      amplifier: 0,
+      showParticles: true,
+    });
+    player.onScreenDisplay.setActionBar("Nhận Bùa Đỏ: +6 tim, Hồi phục & Sức mạnh");
+  } catch {
+    // Bỏ qua nếu thực thể không nhận hiệu ứng
+  }
+}
+
+world.afterEvents.worldLoad.subscribe(() => {
+  for (const player of world.getAllPlayers()) {
+    syncOnlinePlayerBlueBuff(player);
+  }
+});
+
+world.afterEvents.playerSpawn.subscribe((event) => {
+  const { player, initialSpawn } = event;
+  if (!player || !player.isValid) return;
+
+  if (initialSpawn) {
+    syncOnlinePlayerBlueBuff(player);
+  } else {
+    // Hồi sinh sau khi chết: đảm bảo không tự khôi phục bùa
+    clearAllBuffsOnPlayer(player);
+  }
+});
+
+world.afterEvents.entityHurt.subscribe((event) => {
+  const { hurtEntity, damageSource } = event;
+  if (!hurtEntity || !hurtEntity.isValid) return;
+  if (hurtEntity.typeId !== CU_BLUE_ID && hurtEntity.typeId !== CU_RED_ID) return;
+
+  const attacker = resolveAttackerPlayer(damageSource);
+  if (!attacker) return;
+
+  recentGolemAttackers.set(hurtEntity.id, {
+    playerId: attacker.id,
+    tick: system.currentTick,
+  });
+});
+
+world.afterEvents.entityDie.subscribe((event) => {
+  const { deadEntity, damageSource } = event;
+  if (!deadEntity) return;
+
+  if (deadEntity instanceof Player) {
+    clearAllBuffsOnPlayer(deadEntity);
+    return;
+  }
+
+  if (deadEntity.typeId !== CU_BLUE_ID && deadEntity.typeId !== CU_RED_ID) return;
+
+  const recent = recentGolemAttackers.get(deadEntity.id);
+  recentGolemAttackers.delete(deadEntity.id);
+
+  let killer = resolveAttackerPlayer(damageSource);
+  if (!killer && recent && system.currentTick - recent.tick <= RECENT_HIT_EXPIRE_TICKS) {
+    try {
+      const candidate = world.getEntity(recent.playerId);
+      if (candidate instanceof Player && candidate.isValid) {
+        killer = candidate;
+      }
+    } catch {
+      killer = undefined;
+    }
+  }
+
+  if (!killer) return;
+  const killerHealth = killer.getComponent(EntityComponentTypes.Health);
+  if (!killerHealth || killerHealth.currentValue <= 0) return;
+
+  if (deadEntity.typeId === CU_BLUE_ID) {
+    grantBlueBuff(killer);
+  } else if (deadEntity.typeId === CU_RED_ID) {
+    grantRedBuff(killer);
+  }
+});
 `,
   },
   {
@@ -2185,7 +2779,19 @@ const LUFFY_TYPE_ID = "kiem:luffy";
 const LUFFY_ID_PROP = "kiem:luffy_id";
 const LUFFY_DIM_PROP = "kiem:luffy_dim";
 const LUFFY_POS_PROP = "kiem:luffy_pos";
+const LUFFY_LAST_DEATH_TIME_PROP = "kiem:luffy_last_death_time";
+const OVERWORLD_ID = "minecraft:overworld";
 const DIMENSIONS = ["minecraft:overworld", "minecraft:nether", "minecraft:the_end"];
+
+// Thông số tự sinh ra ở làng (chỉnh nhanh tại đây)
+const SPAWN_CHECK_TICKS = 1200; // 1 phút
+const SPAWN_CHANCE = 0.1; // 10%
+const RESPAWN_COOLDOWN_TICKS = 36000; // 30 phút trong game
+const VILLAGER_SEARCH_RADIUS = 48;
+const VILLAGER_SPAWN_MIN_DIST = 5;
+const VILLAGER_SPAWN_MAX_DIST = 15;
+const PLAYER_MIN_SPAWN_DIST = 20;
+const MAX_SPAWN_ATTEMPTS = 10;
 
 // Thông số chiến đấu Giai đoạn 2
 const CALM_DELAY_TICKS = 30 * 20;
@@ -2217,6 +2823,7 @@ let combatState = {
 let cautiousTimeoutId = undefined;
 let combatIntervalId = undefined;
 let greetIntervalId = undefined;
+let isNaturalSpawningLuffy = false;
 
 function saveLuffyState(entity) {
   world.setDynamicProperty(LUFFY_ID_PROP, entity.id);
@@ -2551,7 +3158,9 @@ world.afterEvents.entitySpawn.subscribe((event) => {
     } catch {
       // Bỏ qua nếu thực thể đã bị xóa
     }
-    world.sendMessage("Luffy đã tồn tại trong thế giới");
+    if (!isNaturalSpawningLuffy) {
+      world.sendMessage("Luffy đã tồn tại trong thế giới");
+    }
     return;
   }
 
@@ -2706,6 +3315,9 @@ world.afterEvents.entityDie.subscribe((event) => {
 
   if (deadEntity.typeId !== LUFFY_TYPE_ID) return;
 
+  // Lưu thời điểm Luffy chết để chờ hồi sinh tự nhiên (36000 tick)
+  world.setDynamicProperty(LUFFY_LAST_DEATH_TIME_PROP, world.getAbsoluteTime());
+
   if (combatState.luffyId === deadEntity.id) {
     resetToFriendly(undefined);
   }
@@ -2788,6 +3400,204 @@ world.afterEvents.entityRemove.subscribe((event) => {
     }
   });
 });
+
+// =========================================================================
+// LUFFY TỰ SINH RA Ở LÀNG (CHỈ OVERWORLD, MỖI 1200 TICK)
+// =========================================================================
+function doesLuffyExistAnywhere() {
+  if (findLoadedLuffies().length > 0) return true;
+
+  const savedId = world.getDynamicProperty(LUFFY_ID_PROP);
+  if (typeof savedId !== "string" || savedId.length === 0) {
+    return false;
+  }
+
+  if (getSafeEntity(savedId)) return true;
+  if (!isSavedChunkLoaded()) return true;
+
+  // Chunk đã tải mà không còn Luffy -> dọn dấu vết cũ để cho phép sinh lại
+  clearLuffyState();
+  return false;
+}
+
+function isRespawnCooldownFinished() {
+  const lastDeathTime = world.getDynamicProperty(LUFFY_LAST_DEATH_TIME_PROP);
+  if (typeof lastDeathTime !== "number") return true;
+
+  const now = world.getAbsoluteTime();
+  if (now < lastDeathTime) {
+    world.setDynamicProperty(LUFFY_LAST_DEATH_TIME_PROP, undefined);
+    return true;
+  }
+
+  return now - lastDeathTime >= RESPAWN_COOLDOWN_TICKS;
+}
+
+function findVillagersNear(dimension, center, maxDistance) {
+  const results = [];
+  const seenIds = new Set();
+  for (const villagerType of ["minecraft:villager_v2", "minecraft:villager"]) {
+    try {
+      const found = dimension.getEntities({
+        type: villagerType,
+        location: center,
+        maxDistance,
+      });
+      for (const v of found) {
+        if (v && v.isValid && !seenIds.has(v.id)) {
+          seenIds.add(v.id);
+          results.push(v);
+        }
+      }
+    } catch {
+      // Bỏ qua nếu không thể truy vấn loại thực thể này
+    }
+  }
+  return results;
+}
+
+function findSafeGroundY(dimension, bx, bz, centerY) {
+  const baseY = Math.floor(centerY);
+  const yOffsets = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5];
+
+  for (const dy of yOffsets) {
+    const feetY = baseY + dy;
+    try {
+      const ground = dimension.getBlock({ x: bx, y: feetY - 1, z: bz });
+      const feet = dimension.getBlock({ x: bx, y: feetY, z: bz });
+      const head = dimension.getBlock({ x: bx, y: feetY + 1, z: bz });
+      if (!ground || !feet || !head) continue;
+
+      if (ground.isAir || ground.isLiquid || ground.isSolid === false) continue;
+      if (
+        ground.typeId === "minecraft:water" ||
+        ground.typeId === "minecraft:flowing_water" ||
+        ground.typeId === "minecraft:lava" ||
+        ground.typeId === "minecraft:flowing_lava"
+      ) {
+        continue;
+      }
+
+      if (feet.isAir && head.isAir) {
+        return feetY;
+      }
+    } catch {
+      // Chunk chưa tải hoặc ngoài giới hạn độ cao
+    }
+  }
+  return undefined;
+}
+
+function findSafeSpawnNearVillagers(dimension, villagers, overworldPlayers) {
+  for (let attempt = 0; attempt < MAX_SPAWN_ATTEMPTS; attempt++) {
+    const anchor = villagers[Math.floor(Math.random() * villagers.length)];
+    if (!anchor || !anchor.isValid) continue;
+
+    const angle = Math.random() * Math.PI * 2;
+    const dist =
+      VILLAGER_SPAWN_MIN_DIST +
+      Math.random() * (VILLAGER_SPAWN_MAX_DIST - VILLAGER_SPAWN_MIN_DIST);
+
+    const bx = Math.floor(anchor.location.x + Math.cos(angle) * dist);
+    const bz = Math.floor(anchor.location.z + Math.sin(angle) * dist);
+    const safeY = findSafeGroundY(dimension, bx, bz, anchor.location.y);
+    if (safeY === undefined) continue;
+
+    const candidate = { x: bx + 0.5, y: safeY, z: bz + 0.5 };
+
+    let tooCloseToPlayer = false;
+    for (const p of overworldPlayers) {
+      const playerDist = Math.hypot(
+        candidate.x - p.location.x,
+        candidate.y - p.location.y,
+        candidate.z - p.location.z
+      );
+      if (playerDist < PLAYER_MIN_SPAWN_DIST) {
+        tooCloseToPlayer = true;
+        break;
+      }
+    }
+    if (tooCloseToPlayer) continue;
+
+    return candidate;
+  }
+  return undefined;
+}
+
+function findNearestPlayer(players, location) {
+  let nearest = undefined;
+  let minDist = Infinity;
+  for (const p of players) {
+    if (!p || !p.isValid) continue;
+    const d = Math.hypot(
+      p.location.x - location.x,
+      p.location.y - location.y,
+      p.location.z - location.z
+    );
+    if (d < minDist) {
+      minDist = d;
+      nearest = p;
+    }
+  }
+  return nearest;
+}
+
+function tryNaturalLuffySpawn() {
+  if (doesLuffyExistAnywhere()) return;
+  if (!isRespawnCooldownFinished()) return;
+
+  let overworld;
+  try {
+    overworld = world.getDimension(OVERWORLD_ID);
+  } catch {
+    return;
+  }
+
+  const overworldPlayers = world
+    .getAllPlayers()
+    .filter((p) => p && p.isValid && p.dimension.id === OVERWORLD_ID);
+  if (overworldPlayers.length === 0) return;
+
+  for (const player of overworldPlayers) {
+    if (doesLuffyExistAnywhere()) return;
+
+    const villagers = findVillagersNear(
+      overworld,
+      player.location,
+      VILLAGER_SEARCH_RADIUS
+    );
+    if (villagers.length === 0) continue;
+
+    if (Math.random() >= SPAWN_CHANCE) continue;
+
+    const spawnPos = findSafeSpawnNearVillagers(
+      overworld,
+      villagers,
+      overworldPlayers
+    );
+    if (!spawnPos) continue;
+
+    isNaturalSpawningLuffy = true;
+    try {
+      const spawned = overworld.spawnEntity(LUFFY_TYPE_ID, spawnPos);
+      if (spawned && spawned.isValid) {
+        const nearest = findNearestPlayer(overworldPlayers, spawnPos);
+        if (nearest) {
+          nearest.sendMessage("Có một người lạ đội mũ rơm vừa xuất hiện gần làng...");
+        }
+      }
+    } catch {
+      // Bỏ qua nếu vị trí vừa thay đổi hoặc chưa thể spawn
+    } finally {
+      isNaturalSpawningLuffy = false;
+    }
+    return;
+  }
+}
+
+system.runInterval(() => {
+  tryNaturalLuffySpawn();
+}, SPAWN_CHECK_TICKS);
 `,
   },
   {
@@ -2920,10 +3730,212 @@ world.afterEvents.entityRemove.subscribe((event) => {
 `,
   },
   {
+    path: 'RP/models/entity/cu_golem.geo.json',
+    content: `{
+  "format_version": "1.12.0",
+  "minecraft:geometry": [
+    {
+      "description": {
+        "identifier": "geometry.cu_golem",
+        "texture_width": 64,
+        "texture_height": 64,
+        "visible_bounds_width": 3,
+        "visible_bounds_height": 4.5,
+        "visible_bounds_offset": [0, 1.75, 0]
+      },
+      "bones": [
+        {
+          "name": "body",
+          "pivot": [0, 20, 0],
+          "cubes": [
+            {
+              "origin": [-5, 14, -2.5],
+              "size": [10, 6, 5],
+              "uv": [20, 47]
+            },
+            {
+              "origin": [-8, 20, -4],
+              "size": [16, 12, 8],
+              "uv": [0, 0]
+            }
+          ]
+        },
+        {
+          "name": "head",
+          "pivot": [0, 32, 0],
+          "cubes": [
+            {
+              "origin": [-4, 32, -4],
+              "size": [8, 9, 8],
+              "uv": [0, 20]
+            }
+          ]
+        },
+        {
+          "name": "rightArm",
+          "pivot": [-10.5, 30, 0],
+          "cubes": [
+            {
+              "origin": [-13, 10, -2.5],
+              "size": [5, 22, 5],
+              "uv": [44, 20]
+            }
+          ]
+        },
+        {
+          "name": "leftArm",
+          "pivot": [10.5, 30, 0],
+          "cubes": [
+            {
+              "origin": [8, 10, -2.5],
+              "size": [5, 22, 5],
+              "uv": [44, 20],
+              "mirror": true
+            }
+          ]
+        },
+        {
+          "name": "rightLeg",
+          "pivot": [-4.5, 14, 0],
+          "cubes": [
+            {
+              "origin": [-7, 0, -2.5],
+              "size": [5, 14, 5],
+              "uv": [0, 45]
+            }
+          ]
+        },
+        {
+          "name": "leftLeg",
+          "pivot": [4.5, 14, 0],
+          "cubes": [
+            {
+              "origin": [2, 0, -2.5],
+              "size": [5, 14, 5],
+              "uv": [0, 45],
+              "mirror": true
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+`,
+  },
+  {
+    path: 'RP/entity/cu_blue.entity.json',
+    content: `{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "kiem:cu_blue",
+      "materials": {
+        "default": "entity_emissive_alpha"
+      },
+      "textures": {
+        "default": "textures/entity/cu_blue"
+      },
+      "geometry": {
+        "default": "geometry.cu_golem"
+      },
+      "spawn_egg": {
+        "base_color": "#334155",
+        "overlay_color": "#38BDF8"
+      },
+      "scripts": {
+        "scale": "1.3",
+        "initialize": [
+          "variable.gliding_speed_value = 1.0;"
+        ],
+        "pre_animation": [
+          "variable.tcos0 = (math.cos(query.modified_distance_moved * 38.17) * query.modified_move_speed / (variable.gliding_speed_value ?? 1.0)) * 57.3;"
+        ],
+        "animate": [
+          "look_at_target_controller",
+          "move_controller",
+          "bob_controller"
+        ]
+      },
+      "animations": {
+        "look_at_target_default": "animation.humanoid.look_at_target.default",
+        "look_at_target_gliding": "animation.humanoid.look_at_target.gliding",
+        "look_at_target_swimming": "animation.humanoid.look_at_target.swimming",
+        "move": "animation.humanoid.move",
+        "bob": "animation.humanoid.bob",
+        "look_at_target_controller": "controller.animation.humanoid.look_at_target",
+        "move_controller": "controller.animation.humanoid.move",
+        "bob_controller": "controller.animation.humanoid.bob"
+      },
+      "render_controllers": [
+        "controller.render.default"
+      ]
+    }
+  }
+}
+`,
+  },
+  {
+    path: 'RP/entity/cu_red.entity.json',
+    content: `{
+  "format_version": "1.10.0",
+  "minecraft:client_entity": {
+    "description": {
+      "identifier": "kiem:cu_red",
+      "materials": {
+        "default": "entity_emissive_alpha"
+      },
+      "textures": {
+        "default": "textures/entity/cu_red"
+      },
+      "geometry": {
+        "default": "geometry.cu_golem"
+      },
+      "spawn_egg": {
+        "base_color": "#292524",
+        "overlay_color": "#EF4444"
+      },
+      "scripts": {
+        "scale": "1.3",
+        "initialize": [
+          "variable.gliding_speed_value = 1.0;"
+        ],
+        "pre_animation": [
+          "variable.tcos0 = (math.cos(query.modified_distance_moved * 38.17) * query.modified_move_speed / (variable.gliding_speed_value ?? 1.0)) * 57.3;"
+        ],
+        "animate": [
+          "look_at_target_controller",
+          "move_controller",
+          "bob_controller"
+        ]
+      },
+      "animations": {
+        "look_at_target_default": "animation.humanoid.look_at_target.default",
+        "look_at_target_gliding": "animation.humanoid.look_at_target.gliding",
+        "look_at_target_swimming": "animation.humanoid.look_at_target.swimming",
+        "move": "animation.humanoid.move",
+        "bob": "animation.humanoid.bob",
+        "look_at_target_controller": "controller.animation.humanoid.look_at_target",
+        "move_controller": "controller.animation.humanoid.move",
+        "bob_controller": "controller.animation.humanoid.bob"
+      },
+      "render_controllers": [
+        "controller.render.default"
+      ]
+    }
+  }
+}
+`,
+  },
+  {
     path: 'RP/texts/en_US.lang',
     content: `entity.kiem:luffy.name=Luffy
 item.spawn_egg.entity.kiem:luffy.name=Luffy Spawn Egg
 action.interact.luffy_shop=Talk
+entity.kiem:cu_blue.name=Cu Blue
+item.spawn_egg.entity.kiem:cu_blue.name=Cu Blue Spawn Egg
+entity.kiem:cu_red.name=Cu Red
+item.spawn_egg.entity.kiem:cu_red.name=Cu Red Spawn Egg
 `,
   },
   {
@@ -2931,6 +3943,10 @@ action.interact.luffy_shop=Talk
     content: `entity.kiem:luffy.name=Luffy
 item.spawn_egg.entity.kiem:luffy.name=Trứng gọi Luffy
 action.interact.luffy_shop=Nói chuyện
+entity.kiem:cu_blue.name=Cu Blue
+item.spawn_egg.entity.kiem:cu_blue.name=Trứng gọi Cu Blue
+entity.kiem:cu_red.name=Cu Red
+item.spawn_egg.entity.kiem:cu_red.name=Trứng gọi Cu Red
 `,
   },
 ];

@@ -7,12 +7,16 @@ import JSZip from 'jszip';
 import { CheckCircle2, Download, AlertTriangle, Upload } from 'lucide-react';
 import { ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  CU_BLUE_TEXTURE_PATH,
+  CU_RED_TEXTURE_PATH,
   DOLLAR_TEXTURE_PATH,
   LUFFY_TEXTURE_PATH,
   SWORD_SPRITES,
   SwordSpriteSpec,
   TEXT_FILES,
   canvasToPngBytes,
+  drawCuBlueOnCanvas,
+  drawCuRedOnCanvas,
   drawDollarSpriteOnCanvas,
   drawLuffySkinOnCanvas,
   drawSwordSpriteOnCanvas,
@@ -32,6 +36,10 @@ export default function App() {
   const luffyFileInputRef = useRef<HTMLInputElement | null>(null);
   const dollarCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const dollarFileInputRef = useRef<HTMLInputElement | null>(null);
+  const cuBlueCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const cuBlueFileInputRef = useRef<HTMLInputElement | null>(null);
+  const cuRedCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const cuRedFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [selectedId, setSelectedId] = useState<SwordSpriteSpec['id']>('kiem_lua');
   const [textures, setTextures] = useState<TextureMap>({
@@ -43,6 +51,8 @@ export default function App() {
   });
   const [luffyTexture, setLuffyTexture] = useState<Uint8Array | null>(null);
   const [dollarTexture, setDollarTexture] = useState<Uint8Array | null>(null);
+  const [cuBlueTexture, setCuBlueTexture] = useState<Uint8Array | null>(null);
+  const [cuRedTexture, setCuRedTexture] = useState<Uint8Array | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadDone, setDownloadDone] = useState(false);
 
@@ -84,6 +94,24 @@ export default function App() {
         dollarBytes = new Uint8Array(0);
       }
 
+      const cuBlueCanvas = document.createElement('canvas');
+      drawCuBlueOnCanvas(cuBlueCanvas);
+      let cuBlueBytes: Uint8Array;
+      try {
+        cuBlueBytes = await canvasToPngBytes(cuBlueCanvas);
+      } catch {
+        cuBlueBytes = new Uint8Array(0);
+      }
+
+      const cuRedCanvas = document.createElement('canvas');
+      drawCuRedOnCanvas(cuRedCanvas);
+      let cuRedBytes: Uint8Array;
+      try {
+        cuRedBytes = await canvasToPngBytes(cuRedCanvas);
+      } catch {
+        cuRedBytes = new Uint8Array(0);
+      }
+
       if (!cancelled) {
         setTextures((prev) => ({
           kiem_lua: prev.kiem_lua ?? next.kiem_lua ?? new Uint8Array(0),
@@ -94,6 +122,8 @@ export default function App() {
         }));
         setLuffyTexture((prev) => prev ?? luffyBytes);
         setDollarTexture((prev) => prev ?? dollarBytes);
+        setCuBlueTexture((prev) => prev ?? cuBlueBytes);
+        setCuRedTexture((prev) => prev ?? cuRedBytes);
       }
     }
 
@@ -215,6 +245,80 @@ export default function App() {
     img.src = url;
   }, [dollarTexture]);
 
+  // Vẽ lại canvas xem trước ảnh Cu Blue 64x64
+  useEffect(() => {
+    const canvas = cuBlueCanvasRef.current;
+    if (!canvas) return;
+
+    if (!cuBlueTexture) {
+      drawCuBlueOnCanvas(canvas);
+      return;
+    }
+
+    if (cuBlueTexture.byteLength === 0) {
+      canvas.width = 64;
+      canvas.height = 64;
+      canvas.getContext('2d')?.clearRect(0, 0, 64, 64);
+      return;
+    }
+
+    const blob = new Blob([cuBlueTexture.buffer as ArrayBuffer], { type: 'image/png' });
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      canvas.width = 64;
+      canvas.height = 64;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.clearRect(0, 0, 64, 64);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(img, 0, 0, 64, 64);
+      }
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+    };
+    img.src = url;
+  }, [cuBlueTexture]);
+
+  // Vẽ lại canvas xem trước ảnh Cu Red 64x64
+  useEffect(() => {
+    const canvas = cuRedCanvasRef.current;
+    if (!canvas) return;
+
+    if (!cuRedTexture) {
+      drawCuRedOnCanvas(canvas);
+      return;
+    }
+
+    if (cuRedTexture.byteLength === 0) {
+      canvas.width = 64;
+      canvas.height = 64;
+      canvas.getContext('2d')?.clearRect(0, 0, 64, 64);
+      return;
+    }
+
+    const blob = new Blob([cuRedTexture.buffer as ArrayBuffer], { type: 'image/png' });
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      canvas.width = 64;
+      canvas.height = 64;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.clearRect(0, 0, 64, 64);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(img, 0, 0, 64, 64);
+      }
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+    };
+    img.src = url;
+  }, [cuRedTexture]);
+
   const checkedFiles: CheckedFile[] = useMemo(() => {
     const encoder = new TextEncoder();
     const textEntries = TEXT_FILES.map((file) => ({
@@ -238,16 +342,26 @@ export default function App() {
         path: LUFFY_TEXTURE_PATH,
         bytes: luffyTexture?.byteLength ?? 0,
       },
+      {
+        path: CU_BLUE_TEXTURE_PATH,
+        bytes: cuBlueTexture?.byteLength ?? 0,
+      },
+      {
+        path: CU_RED_TEXTURE_PATH,
+        bytes: cuRedTexture?.byteLength ?? 0,
+      },
     ];
-  }, [textures, dollarTexture, luffyTexture]);
+  }, [textures, dollarTexture, luffyTexture, cuBlueTexture, cuRedTexture]);
 
   const hasEmptyFile = useMemo(
     () =>
       SWORD_SPRITES.some((s) => textures[s.id] === null) ||
       dollarTexture === null ||
       luffyTexture === null ||
+      cuBlueTexture === null ||
+      cuRedTexture === null ||
       checkedFiles.some((file) => file.bytes === 0),
-    [checkedFiles, textures, dollarTexture, luffyTexture]
+    [checkedFiles, textures, dollarTexture, luffyTexture, cuBlueTexture, cuRedTexture]
   );
 
   const handleSelectImageClick = () => {
@@ -418,6 +532,67 @@ export default function App() {
     }
   };
 
+  const handleSelectCuBlueImageClick = () => {
+    cuBlueFileInputRef.current?.click();
+  };
+
+  const handleSelectCuRedImageClick = () => {
+    cuRedFileInputRef.current?.click();
+  };
+
+  const handleGolemFileChange = async (
+    event: ChangeEvent<HTMLInputElement>,
+    setTexture: (next: Uint8Array) => void
+  ) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    setDownloadDone(false);
+
+    if (file.size === 0) {
+      setTexture(new Uint8Array(0));
+      return;
+    }
+
+    const objectUrl = URL.createObjectURL(file);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = () => reject(new Error('Không đọc được ảnh PNG.'));
+        image.src = objectUrl;
+      });
+
+      const canvas = document.createElement('canvas');
+      canvas.width = 64;
+      canvas.height = 64;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      ctx.clearRect(0, 0, 64, 64);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(img, 0, 0, 64, 64);
+
+      let nextBytes: Uint8Array;
+      if (
+        img.width === 64 &&
+        img.height === 64 &&
+        (file.type === 'image/png' || file.name.toLowerCase().endsWith('.png'))
+      ) {
+        nextBytes = new Uint8Array(await file.arrayBuffer());
+      } else {
+        nextBytes = await canvasToPngBytes(canvas);
+      }
+
+      setTexture(nextBytes);
+    } catch {
+      // Giữ nguyên ảnh hiện tại nếu file chọn không hợp lệ
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  };
+
   const handleDownloadAddon = async () => {
     if (isDownloading || hasEmptyFile) return;
 
@@ -439,6 +614,12 @@ export default function App() {
       }
       if (luffyTexture) {
         zip.file(LUFFY_TEXTURE_PATH, luffyTexture);
+      }
+      if (cuBlueTexture) {
+        zip.file(CU_BLUE_TEXTURE_PATH, cuBlueTexture);
+      }
+      if (cuRedTexture) {
+        zip.file(CU_RED_TEXTURE_PATH, cuRedTexture);
       }
 
       const blob = await zip.generateAsync({
@@ -473,7 +654,7 @@ export default function App() {
             Tạo Add-on KiemDauTien.mcaddon
           </h1>
           <p className="mt-1.5 text-sm text-[#94A3B8]">
-            Minecraft Bedrock · 5 Thanh Kiếm & NPC Luffy (BP + RP)
+            Minecraft Bedrock · 5 Thanh Kiếm, NPC Luffy & Quái tinh anh Cu Blue / Cu Red (BP + RP)
           </p>
         </header>
 
@@ -607,6 +788,78 @@ export default function App() {
                 <span>Chọn ảnh PNG 64x64 thay thế</span>
               </button>
             </section>
+
+            <section className="rounded-2xl border border-[#232834] bg-[#161922] p-5 sm:p-6">
+              <h2 className="text-lg font-semibold text-white">Ảnh Cu Blue</h2>
+              <p className="mt-1 font-mono text-xs text-[#94A3B8] break-all">
+                {CU_BLUE_TEXTURE_PATH} · 64×64 px
+              </p>
+
+              <div className="mt-5 flex justify-center">
+                <div className="alpha-checkerboard flex h-40 w-40 items-center justify-center rounded-2xl border border-[#2C3344] p-3">
+                  <canvas
+                    ref={cuBlueCanvasRef}
+                    width={64}
+                    height={64}
+                    aria-label="Ảnh Cu Blue 64x64 pixel"
+                    className="pixelated h-32 w-32"
+                  />
+                </div>
+              </div>
+
+              <input
+                ref={cuBlueFileInputRef}
+                type="file"
+                accept="image/png,.png"
+                onChange={(e) => handleGolemFileChange(e, setCuBlueTexture)}
+                className="hidden"
+              />
+
+              <button
+                type="button"
+                onClick={handleSelectCuBlueImageClick}
+                className="mt-6 flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-xl border border-[#32394A] bg-[#202533] px-4 py-3 text-base font-semibold text-white transition-colors duration-150 hover:bg-[#282F40] active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-400"
+              >
+                <Upload className="h-5 w-5 shrink-0" aria-hidden="true" />
+                <span>Chọn ảnh PNG 64x64 thay thế</span>
+              </button>
+            </section>
+
+            <section className="rounded-2xl border border-[#232834] bg-[#161922] p-5 sm:p-6">
+              <h2 className="text-lg font-semibold text-white">Ảnh Cu Red</h2>
+              <p className="mt-1 font-mono text-xs text-[#94A3B8] break-all">
+                {CU_RED_TEXTURE_PATH} · 64×64 px
+              </p>
+
+              <div className="mt-5 flex justify-center">
+                <div className="alpha-checkerboard flex h-40 w-40 items-center justify-center rounded-2xl border border-[#2C3344] p-3">
+                  <canvas
+                    ref={cuRedCanvasRef}
+                    width={64}
+                    height={64}
+                    aria-label="Ảnh Cu Red 64x64 pixel"
+                    className="pixelated h-32 w-32"
+                  />
+                </div>
+              </div>
+
+              <input
+                ref={cuRedFileInputRef}
+                type="file"
+                accept="image/png,.png"
+                onChange={(e) => handleGolemFileChange(e, setCuRedTexture)}
+                className="hidden"
+              />
+
+              <button
+                type="button"
+                onClick={handleSelectCuRedImageClick}
+                className="mt-6 flex min-h-[52px] w-full items-center justify-center gap-2.5 rounded-xl border border-[#32394A] bg-[#202533] px-4 py-3 text-base font-semibold text-white transition-colors duration-150 hover:bg-[#282F40] active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-400"
+              >
+                <Upload className="h-5 w-5 shrink-0" aria-hidden="true" />
+                <span>Chọn ảnh PNG 64x64 thay thế</span>
+              </button>
+            </section>
           </div>
 
           {/* Cột phải: Kiểm tra tệp trước khi tải & Nút tải */}
@@ -714,6 +967,9 @@ export default function App() {
                 </li>
                 <li>
                   Hoàn thành đủ <span className="font-semibold text-white">5 nhiệm vụ bất kỳ</span> với cùng Luffy đó → lần nói chuyện tiếp theo tự động mở Cửa Hàng Luffy (gồm 6 món theo trọng số và giao dịch bằng số Đô la đã kiếm được).
+                </li>
+                <li>
+                  Thử gọi <span className="font-semibold text-white">Cu Blue</span> và <span className="font-semibold text-white">Cu Red</span> bằng trứng spawn trong Sáng tạo: đánh thử để kiểm tra phản công, kết liễu để nhận Bùa Xanh (-30% hồi chiêu skill kiếm trong 300 giây, giữ thời gian khi thoát/vào lại) và Bùa Đỏ (+6 tim, Hồi phục I 30 giây, Sức mạnh I 60 giây). Chết sẽ mất hết bùa.
                 </li>
               </ol>
             </section>
